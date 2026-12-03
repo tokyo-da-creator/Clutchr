@@ -72,19 +72,34 @@ function gameTile(g) {
   };
   return `<a class="gt${g.state === 'in' ? ' is-live' : ''}" href="#game-${esc(g.id)}"><div class="st">${status(g)}<span>${esc(g.tv)}</span></div>${row(g.away, g.home)}${row(g.home, g.away)}${g.state === 'in' && g.down ? `<div class="st" style="margin:8px 0 0">${esc(g.down)}</div>` : g.state === 'pre' && g.line ? `<div class="st" style="margin:8px 0 0"><span>${esc(g.line)}</span></div>` : ''}</a>`;
 }
+const RICON = {
+  base: '<svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" fill="currentColor"/></svg>',
+  chrome: '<svg viewBox="0 0 24 24"><path d="M12 2 22 12 12 22 2 12z" fill="currentColor"/><path d="M12 6.5 17.5 12 12 17.5 6.5 12z" fill="rgba(0,0,0,.35)"/></svg>',
+  gold: '<svg viewBox="0 0 24 24"><path d="m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.2 5.8 20.9l1.6-7L2 9.2l7.1-.6z" fill="currentColor"/></svg>',
+  ice: '<svg viewBox="0 0 24 24"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z" fill="currentColor"/><rect x="5" y="20" width="14" height="2" rx="1" fill="currentColor"/></svg>'
+};
 function cardHTML(c, x) {
-  const t = T(c.teamId); const r = RAR[c.rar];
-  const last = c.last || c.name.split(' ').slice(1).join(' ') || c.name;
+  const t = T(c.teamId); const r = RAR[c.rar] || RAR.base;
+  const parts = c.name.trim().split(/\s+/);
+  const last = c.last || parts.slice(1).join(' ') || c.name;
+  const first = last === c.name ? '' : (c.name.slice(0, c.name.length - last.length).trim() || parts[0]);
+  const fit = Math.min(16, 124 / Math.max(5, last.length + .5)).toFixed(1);
   const pct = x && x.next ? Math.min(100, (x.xp - x.prev) / (x.next - x.prev) * 100) : 100;
   const tier = x ? (x.lv >= 10 ? 4 : x.lv >= 7 ? 3 : x.lv >= 4 ? 2 : 1) : 1;
-  return `<div class="card idle r-${c.rar} t${tier}${HM.IMG.player(c.pid) ? ' has-ph' : ''}" data-uid="${esc(c.uid || '')}" style="--c1:${esc(t.color)};--c2:${esc(ta(c.teamId))}" role="button" tabindex="0" aria-label="${esc(c.name)}, ${r.name} card${x ? ', level ' + x.lv : ''}">
-  <div class="in"><i class="str l"></i><i class="str r"></i>
-   <div class="band"><span class="pos">${esc(c.pos)}</span><span>${esc(t.abbr || c.team)}</span></div>
-   <div class="nb">${esc(last)}</div>${logo(c.teamId, 'cwm')}<i class="halo"></i><div class="num"><span>${esc(c.jersey || '00')}</span></div>${face(c.pid, 'ph')}
-   ${x ? `<div class="medal"><div><small>LV</small><b>${x.lv}</b></div></div>` : ''}
-   <div class="foot"><div class="fn">${esc(c.name)}</div>${x ? `<div class="lv"><span>${tierOf(x.lv)}</span><span class="n">${x.next ? `${x.xp} / ${x.next} XP` : `${x.xp} XP`}</span></div><div class="xp"><i style="width:${pct.toFixed(1)}%"></i></div>` : `<div class="lv"><span>${r.name}</span><span>×${r.mult} XP</span></div>`}</div>
-   <div class="holo"></div><div class="spark"></div><div class="glare"></div>
-  </div><span class="rt">${r.name}</span>${(c.stack || []).length ? `<span class="stk" title="${c.stack.length} stacked performance${c.stack.length > 1 ? 's' : ''}">${c.stack.map(u => { const p = (S.perfs || []).find(z => z.uid === u); return `<i style="background:${p ? TIER[p.tier].c1 : '#555'}"></i>`; }).join('')}</span>` : ''}</div>`;
+  const ph = HM.IMG.player(c.pid);
+  const cells = x
+    ? [['LV', x.lv], ['XP', HM.r1 ? HM.r1(x.xp) : x.xp], ['Boost', `×${r.mult}`]]
+    : [['Pos', c.pos || '—'], ['Team', t.abbr || c.team || '—'], ['Boost', `×${r.mult}`]];
+  const stk = (c.stack || []).length ? `<span class="stk" title="${c.stack.length} stacked performance${c.stack.length > 1 ? 's' : ''}">${c.stack.map(u => { const p = (S.perfs || []).find(z => z.uid === u); return `<i style="background:${p ? TIER[p.tier].c1 : '#555'}"></i>`; }).join('')}</span>` : '';
+  return `<div class="card idle r-${c.rar} t${tier}${ph ? ' has-ph' : ''}" data-uid="${esc(c.uid || '')}" style="--c1:${esc(t.color)};--c2:${esc(ta(c.teamId))}" role="button" tabindex="0" aria-label="${esc(c.name)}, ${r.name} card${x ? ', level ' + x.lv : ''}">
+  <i class="aura"></i><div class="fr"><i class="edge"></i><div class="in">
+   <div class="bg">${logo(c.teamId, 'cwm')}${ph ? `<img class="ghost" src="${esc(ph)}" alt="" loading="lazy" decoding="async">${face(c.pid, 'ph')}` : `<b class="bnum">${esc(c.jersey || '00')}</b>`}</div>
+   <div class="ctop"><span class="rk">${RICON[c.rar] || RICON.base}<b>${esc(r.name)}</b></span><span class="jn"><b>#${esc(c.jersey || '00')}</b><em>${esc(c.pos || '')}</em></span></div>
+   <div class="cbot"><div class="cnm">${first ? `<small>${esc(first)}</small>` : ''}<b style="--fs:${fit}cqi">${esc(last)}</b><em><i></i>${esc(t.name || c.team || '')}<i></i></em></div>
+   <div class="cst">${cells.map(([k, v]) => `<div><b>${esc(String(v))}</b><span>${esc(k)}</span></div>`).join('')}</div>
+   <div class="cxp"><span>${x ? esc(tierOf(x.lv)) : `${esc(r.name)} finish`}</span><span>${x ? (x.next ? `${x.xp} / ${x.next} XP` : `${x.xp} XP · max`) : `×${r.mult} XP`}</span><div class="xp"><i style="width:${pct.toFixed(1)}%"></i></div></div></div>
+   <i class="foil"></i><i class="sheen"></i><i class="glare"></i>
+  </div></div>${stk}</div>`;
 }
 const lockHTML = p => `<div class="card lock" data-go-p="${esc(p.id)}"><div class="in"><div><b>${esc(p.name)}</b><br>${esc(p.pos)} · ${esc(p.team)}</div></div></div>`;
 const sk = (n = 3) => `<div class="wrap band"><div class="grid3">${'<div class="sk"></div>'.repeat(n)}</div></div>`;
@@ -1299,7 +1314,7 @@ async function perfCollection() {
   const cnt = Object.fromEntries(TIERS.map(t => [t.k, L.filter(p => p.tier === t.k).length]));
   return `<section class="turf band"><div class="wrap"><div class="weekhead"><div><h1>Performances</h1><p class="sub">Real games, frozen on a card. ${L.length} owned · ${TIERS.filter(t => cnt[t.k]).map(t => `${cnt[t.k]} ${t.name}`).join(' · ') || 'none yet'}</p></div><a class="btn" href="#packs">Store</a></div>
    <div class="chips"><a class="chip" href="#collection" aria-pressed="false">Players ${S.cards.length}</a><a class="chip" href="#collection-perf" aria-pressed="true">Performances ${L.length}</a></div></div></section>
-  <section class="band"><div class="wrap">${L.length ? `<div class="cards pcards">${L.map(p => perfCardHTML(p, { pulled: stackedOn(p.uid) ? `On ${(stackedOn(p.uid).last || stackedOn(p.uid).name).toUpperCase()}` : new Date(p.got).toLocaleDateString([], { month: 'short', day: 'numeric' }) })).join('')}</div>` : `<div class="empty"><p style="margin-top:0;font-size:18px">No performances yet.</p><p>Performance cards come from packs: a 25% shot in the daily pack, slot 3 of Standard and Elite packs, or a full Performance pack.</p><a class="btn" href="#packs">Store</a></div>`}</div></section>`;
+  <section class="band"><div class="wrap">${L.length ? `<div class="cards pcards">${L.map(p => perfCardHTML(p, { pulled: stackedOn(p.uid) ? `On ${(stackedOn(p.uid).last || stackedOn(p.uid).name).toUpperCase()}` : new Date(p.got).toLocaleDateString([], { month: 'short', day: 'numeric' }) })).join('')}</div>` : `<div class="empty"><p style="margin-top:0;font-size:18px">No performances yet.</p><p>Every pack has one performance card, and a Performance pack is all performances. Stack them on player cards for bonus XP and coins.</p><a class="btn" href="#packs">Store</a></div>`}</div></section>`;
 }
 async function packs() {
   const pool = await getPool();
@@ -1466,7 +1481,7 @@ async function openPackInner(kind, PK) {
     const el = flips[cur];
     if (!el.classList.contains('open')) { flip(el); return; }
     busy = true; el.classList.add('gone');
-    setTimeout(() => { busy = false; cur++; if (cur >= N) summary(); else { $('#rcur').textContent = cur + 1; $('#rhint').textContent = 'Tap to flip'; flips[cur].focus(); } }, RM ? 0 : 380);
+    setTimeout(() => { busy = false; cur++; if (cur >= N) summary(); else { $('#rcur').textContent = cur + 1; $('#rhint').textContent = 'Tap to flip'; $('#pulled').innerHTML = ''; flips[cur].focus({ preventScroll: true }); } }, RM ? 0 : 380);
   };
   $('#stage').addEventListener('click', advance);
   $('#stage').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); advance(); } });
@@ -1508,8 +1523,8 @@ function enhance(quiet) {
   $$('.hot .pts, .stat b, [data-count]', view).forEach(countUp);
   // cards deal in; separate from their CSS foil/idle animations so both run
   $$('.cards, .rowcards', view).forEach(p => [...p.children].forEach((ch, i) => ch.animate(
-    [{ opacity: 0, translate: '0 28px', scale: '.94' }, { opacity: 1, translate: '0 0', scale: '1' }],
-    { duration: 700, delay: 150 + Math.min(i, 14) * 55, easing: 'cubic-bezier(.2,.9,.3,1.1)', fill: 'backwards' })));
+    [{ opacity: 0, translate: '0 46px', scale: '.9', rotate: '1 0 0 32deg' }, { opacity: 1, offset: .45 }, { opacity: 1, translate: '0 0', scale: '1', rotate: '1 0 0 0deg' }],
+    { duration: 760, delay: 90 + Math.min(i, 12) * 60, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })));
 }
 
 /* ---------- router ---------- */
@@ -1533,6 +1548,7 @@ async function checkGrant() {
   toast(`+${fmtC(GRANT_AMT)} test coins added`); return true;
 }
 async function route(quiet) {
+  if (!quiet) $('.top')?.classList.remove('hide');
   if (/^#grant-/.test(location.hash) && await checkGrant()) return route(quiet);
   const h = decodeURIComponent(location.hash.slice(1));
   const my = ++seq;
@@ -1579,11 +1595,17 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nod
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 /* ---------- events ---------- */
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.classList.add('gone'); }, true);
-let scT = null;
+// header: solid once scrolled, slides away while scrolling down, back on any scroll up (one rAF per frame max)
+let lastY = scrollY, scRaf = 0;
+const topEl = $('.top');
 addEventListener('scroll', () => {
-  $('.top').classList.toggle('scrolled', scrollY > 8);
-  document.documentElement.classList.add('scrolling');
-  clearTimeout(scT); scT = setTimeout(() => document.documentElement.classList.remove('scrolling'), 160);
+  if (scRaf) return;
+  scRaf = requestAnimationFrame(() => {
+    scRaf = 0; const y = Math.max(0, scrollY), d = y - lastY;
+    topEl.classList.toggle('scrolled', y > 8);
+    if (d > 6 && y > 140) topEl.classList.add('hide'); else if (d < -6 || y < 60) topEl.classList.remove('hide');
+    if (Math.abs(d) > 6) lastY = y;
+  });
 }, { passive: true });
 document.addEventListener('click', e => {
   const t = e.target;
@@ -1632,9 +1654,10 @@ document.addEventListener('keydown', e => {
 let tilted = null;
 function untilt(c) { if (!c) return; c.classList.remove('active'); c.classList.add('idle'); ['--rx', '--ry', '--mx', '--my', '--px', '--py'].forEach(k => c.style.removeProperty(k)); }
 document.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') return;
   const c = e.target.closest?.('.card:not(.lock), .pcard');
   if (tilted && tilted !== c) untilt(tilted);
-  tilted = c; if (!c || e.pointerType === 'touch') return;
+  tilted = c; if (!c) return;
   const r = c.getBoundingClientRect(), x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
   c.classList.add('active'); c.classList.remove('idle');
   c.style.setProperty('--ry', ((x - .5) * 22).toFixed(1) + 'deg'); c.style.setProperty('--rx', (-(y - .5) * 22).toFixed(1) + 'deg');
