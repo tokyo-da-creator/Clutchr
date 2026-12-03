@@ -331,6 +331,12 @@
     },
     summary: id => load('sum:' + id, TTL.live, async () => normSummary(await getJSON(`${SITE}/summary?event=${id}`))),
     standings: year => load('standings', TTL.short, async () => normStandings(await getJSON(`${V2}/standings?level=3${year ? '&season=' + year : ''}`))),
+    // deeper, unqualified list sorted by the same stat: lets the set include every team's top players
+    depth: (cat, limit) => load('depth:' + cat, TTL.long, async () => {
+      const C = CATS[cat];
+      const u = `${WEB}/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page=1&limit=${limit}&category=${encodeURIComponent(C.q)}&sort=${encodeURIComponent(C.sort)}`;
+      return normLeaders(await getJSON(u), cat);
+    }),
     leaders: (cat, limit = 25) => load('lead:' + cat, TTL.short, async () => {
       const C = CATS[cat];
       const u = `${WEB}/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=true&page=1&limit=${limit}&category=${encodeURIComponent(C.q)}&sort=${encodeURIComponent(C.sort)}`;
@@ -342,15 +348,35 @@
       const [s, r] = await Promise.all([getJSON(`${SITE}/teams/${id}/schedule`), getJSON(`${SITE}/teams/${id}/roster`)]);
       return normTeam(s, r);
     }),
-    // the card set: the league's best right now, built from live leaders
+    // the card set: the league's stars (live leaders) plus every team's own top players
     POOL_TAKE: { passing: 12, rushing: 12, receiving: 18, sacks: 10, ints: 5, tackles: 3 },
+    // per team: QB1, top rusher, top two pass catchers, top pass rusher, top tackler (by this season's totals)
+    TEAM_TAKE: [['passing', 1, 64, ['QB']], ['rushing', 1, 160, ['RB', 'FB']], ['receiving', 2, 220, ['WR', 'TE']], ['sacks', 1, 160, null], ['tackles', 1, 160, null]],
     async pool() {
-      const out = new Map();
-      for (const [cat, n] of Object.entries(API.POOL_TAKE)) {
-        const L = await API.leaders(cat);
-        L.rows.slice(0, n).forEach(r => { if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, pos: r.pos, teamId: r.teamId, team: r.team, cat }); });
-      }
-      return [...out.values()];
+      return load('pool:v2', TTL.long, async () => {
+        const out = new Map();
+        for (const [cat, n] of Object.entries(API.POOL_TAKE)) {
+          const L = await API.leaders(cat);
+          L.rows.slice(0, n).forEach(r => { if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, pos: r.pos, teamId: r.teamId, team: r.team, cat, star: true }); });
+        }
+        const lists = await Promise.all(API.TEAM_TAKE.map(([cat, , lim]) => API.depth(cat, lim).catch(() => null)));
+        const OFF = ['QB', 'RB', 'FB', 'WR', 'TE', 'OL', 'C', 'G', 'OT', 'K', 'P', 'LS'];
+        const taken = {}; // team -> ids already filling a defensive slot, so one player can't fill two
+        API.TEAM_TAKE.forEach(([cat, n, , pos], i) => {
+          const L = lists[i]; if (!L) return;
+          const got = {};
+          L.rows.forEach(r => {
+            if (!r.teamId || !(r.main > 0)) return;
+            if (pos ? !pos.includes(r.pos) : OFF.includes(r.pos)) return;
+            if ((got[r.teamId] || 0) >= n) return;
+            if (!pos) { const t = (taken[r.teamId] ||= new Set()); if (t.has(r.id)) return; t.add(r.id); }
+            got[r.teamId] = (got[r.teamId] || 0) + 1;
+            if (out.has(r.id)) return;
+            out.set(r.id, { id: r.id, name: r.name, pos: r.pos, teamId: r.teamId, team: r.team, cat, star: false });
+          });
+        });
+        return [...out.values()];
+      });
     }
   };
   G.HM = API;

@@ -1055,3 +1055,63 @@ body::before{animation:none}
 .pcard::after{inset:0 -70%!important;z-index:6!important;border-radius:0!important;box-shadow:none!important;opacity:1!important;background:linear-gradient(104deg,transparent 42%,rgba(255,255,255,.1) 47%,rgba(255,255,255,.26) 50%,rgba(255,255,255,.1) 53%,transparent 58%);transform:translateX(-55%);will-change:transform;animation:sheen 6.5s cubic-bezier(.45,0,.2,1) infinite!important;animation-play-state:paused!important}
 .pcard.inview::after{animation-play-state:running!important}
 .pcard .pc-tier{border-radius:0;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);padding:1.2cqi 3.4cqi;font-style:italic}
+
+/* ================= team + player packs ================= */
+.sth{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:26px 0 4px;font-size:clamp(26px,4vw,34px)}
+.sth .cost{display:inline-flex;align-items:center;gap:6px;font-family:var(--disp);font-size:16px;font-weight:800;color:#ffc93c;background:#1a1a1f;border-radius:999px;padding:5px 12px}
+.sth .cost .coin{width:16px;height:16px}
+.sts{margin:0 0 16px}
+/* pack art: team colors / player photo */
+.k-team .body{background:radial-gradient(80% 50% at 50% 40%,color-mix(in srgb,var(--pc2,#7b4dff) 40%,transparent),transparent 70%),repeating-linear-gradient(116deg,transparent 0 10px,rgba(255,255,255,.06) 10px 11px),linear-gradient(170deg,var(--pc,#33334a),color-mix(in srgb,var(--pc,#33334a) 40%,#000) 60%,#050507)!important}
+.k-player .body{background:radial-gradient(70% 45% at 50% 36%,color-mix(in srgb,var(--pc2,#7b4dff) 45%,transparent),transparent 72%),repeating-linear-gradient(64deg,transparent 0 10px,rgba(255,255,255,.05) 10px 11px),linear-gradient(170deg,var(--pc,#2a1a7a),#08080b 70%)!important}
+.k-team .lbl span{background:var(--pc2,#ffc93c);color:#0b0b0e;box-shadow:0 3px 0 rgba(0,0,0,.45)}
+.k-player .lbl span{background:linear-gradient(110deg,#fff3b0,#ffc93c);color:#111;box-shadow:0 3px 0 #8a6a12}
+.lbl .pk-emb{width:48%;aspect-ratio:1;display:grid;place-items:center;filter:drop-shadow(0 8px 12px rgba(0,0,0,.5))}
+.lbl .pk-logo{width:100%;height:100%;object-fit:contain}
+.lbl .pk-pl{width:78%;aspect-ratio:1.1;border-radius:50% 50% 12% 12%;overflow:hidden;background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent);-webkit-mask-image:linear-gradient(180deg,#000 70%,transparent);mask-image:linear-gradient(180deg,#000 70%,transparent)}
+.lbl .pk-face{width:130%;max-width:none;margin-top:6%}
+.lbl em{max-width:90%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k-team .lbl em,.k-player .lbl em{opacity:1;font-weight:900;letter-spacing:.08em}
+/* team grid */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.tpk{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px 14px;border:0;border-radius:18px;cursor:pointer;color:#fff;
+ background:radial-gradient(90% 70% at 50% 0%,color-mix(in srgb,var(--tc) 55%,transparent),transparent 75%),#111116;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transition:transform .2s cubic-bezier(.2,1.3,.4,1)}
+.tpk:active{transform:scale(.94)}
+.tpk .tpl{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5))}
+.tpk b{font-family:var(--disp);font-weight:900;font-size:17px;margin-top:4px}
+.tpk small{font-size:12px;font-weight:700;color:#a9a9b3}
+.tpk i{position:absolute;left:0;bottom:0;height:3px;background:var(--acc)}
+.tpk.done{box-shadow:inset 0 0 0 2px var(--acc)}
+/* player grid */
+.pfbar{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+#psrch{width:100%;min-height:48px;border-radius:999px;border:0;background:#16161b;color:#fff;font:inherit;font-size:16px;padding:0 18px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+#psrch:focus{outline:2px solid var(--acc)}
+.pfbar .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.pfbar .chips::-webkit-scrollbar{display:none}
+.pfbar .chip{flex:none;border:0;cursor:pointer;font:inherit;font-weight:700}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.ppk{display:flex;align-items:center;gap:12px;padding:10px 12px;border:0;border-radius:16px;background:#111116;color:#fff;text-align:left;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);font:inherit;min-height:60px}
+.ppk[hidden]{display:none}
+.ppk:active{transform:scale(.98)}
+.ppk .avw{width:42px;height:42px;flex:none}
+.ppk span:not(.avw){display:flex;flex-direction:column;min-width:0;flex:1}
+.ppk b{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ppk small{font-size:13px;color:#9a9aa3}
+.own{flex:none;font-style:italic;font-weight:900;font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:3px 8px;border-radius:99px;background:#2a2a31;color:#d7dce2}
+.own.r-chrome{background:rgba(79,227,255,.15);color:#4fe3ff}.own.r-gold{background:rgba(255,194,61,.15);color:#ffc23d}.own.r-ice{background:rgba(164,107,255,.18);color:#c3a2ff}
+/* sheets */
+.psheet .ps-art{display:grid;place-items:center;padding:6px 0 10px}
+.psheet .ps-art .pack{width:min(190px,52vw);animation:float 4s ease-in-out infinite}
+.psheet h3{margin:14px 0 8px}
+.psl{display:grid;gap:6px}
+.psr{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;padding:6px 8px;border-radius:12px;background:#15151a}
+.psr .avw{width:36px;height:36px;flex:none}
+.psr span:not(.avw){display:flex;flex-direction:column;flex:1;min-width:0}.psr small{color:#9a9aa3;font-size:12.5px}
+.tcount{display:flex;flex-wrap:wrap;gap:6px}
+.tcount span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;background:#15151a;border-radius:99px;padding:5px 10px}
+.tcount i{width:9px;height:9px;border-radius:50%;background:var(--t1)}
+.lbl .pk-emb{background:none!important;box-shadow:none!important;padding:0!important;border-radius:0;color:inherit}
+.lbl .pk-pl{border-radius:50% 50% 12% 12%!important;background:radial-gradient(closest-side,rgba(255,255,255,.22),transparent)!important}
+.tgrid{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+.tpk{padding:10px 4px 12px;border-radius:16px}
+.tpk .tpl{width:40px;height:40px}
+.tpk b{font-size:15px}

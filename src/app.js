@@ -540,7 +540,11 @@ const PACK = {
   daily: { name: 'Daily pack', cards: 4, cost: 0, odds: { base: 82, chrome: 14, gold: 3.6, ice: .4 }, perf: [0, 0, 0, 1], perfOdds: 'base' },
   std: { name: 'Standard pack', cards: 4, cost: 300, odds: { base: 75, chrome: 18, gold: 6, ice: 1 }, perf: [0, 0, 0, 1], perfOdds: 'base' },
   perf: { name: 'Performance pack', cards: 4, cost: 450, odds: { base: 75, chrome: 18, gold: 6, ice: 1 }, perf: [1, 1, 1, 1], perfOdds: 'base', hotLast: true },
-  elite: { name: 'Elite pack', cards: 4, cost: 1200, odds: { base: 40, chrome: 38, gold: 18, ice: 4 }, perf: [0, 0, 0, 1], perfOdds: 'hot' }
+  elite: { name: 'Elite pack', cards: 4, cost: 1200, odds: { base: 40, chrome: 38, gold: 18, ice: 4 }, perf: [0, 0, 0, 1], perfOdds: 'hot' },
+  // pick a team: up to 3 of its players + its own real games
+  team: { name: 'Team pack', cards: 4, cost: 600, odds: { base: 70, chrome: 21, gold: 7.5, ice: 1.5 }, perfOdds: 'base' },
+  // pick a player: his card with better odds + 3 of his real games (same-player stacks count double)
+  player: { name: 'Player pack', cards: 4, cost: 900, odds: { base: 45, chrome: 35, gold: 16, ice: 4 }, perfOdds: 'hot' }
 };
 const DUPE = { base: 15, chrome: 45, gold: 140, ice: 450 };
 const COIN = { daily: 50, streakStep: 10, streakMax: 70, pick: 40, tie: 20, perfect: 250, draftPerPt: 2, welcome: 150 };
@@ -719,19 +723,24 @@ function quad(log, g, pos) {
   if (k === 'rb') return [[s.rushingYards, 'RUYD'], [s.rushingTouchdowns, 'RUTD'], [s.receptions, 'REC'], [s.receivingYards, 'RCYD']];
   return [[s.receptions, 'REC'], [s.receivingYards, 'YDS'], [s.receivingTouchdowns, 'TD'], [s.receivingTargets, 'TGT']];
 }
+// performance cards: every completed game of a set player, built per player and cached
+const PERFC = new Map();
+function perfOf(p) {
+  if (PERFC.has(p.id)) return PERFC.get(p.id);
+  const pr = Promise.all([HM.gamelog(p.id), HM.athlete(p.id).catch(() => null)]).then(([L, a]) => L.games.filter(g => g.res).map(g => {
+    const fp = HM.gameFP(L, g);
+    return { pid: p.id, eid: g.eid, name: p.name, last: a?.last || '', pos: a?.pos || p.pos, teamId: a?.teamId || p.teamId, week: g.week, date: g.date, ha: g.at === '@' ? '@' : 'vs', opp: g.opp, oppId: g.oppId, res: g.res, score: g.score,
+      quad: quad(L, g, a?.pos || p.pos).map(([v, l]) => [v || 0, l]), tags: tagsOf(L, g).filter(t => BADGE[t]).slice(0, 5), fp, tier: tierFor(fp) };
+  })).catch(e => { PERFC.delete(p.id); throw e; });
+  PERFC.set(p.id, pr); return pr;
+}
+async function perfsFor(players) { return (await pmap(players, 6, p => perfOf(p))).filter(Boolean).flat(); }
+// random packs draw performances from the league stars' games
 let PPOOL = null;
 async function perfPool() {
   if (PPOOL) return PPOOL;
-  const pool = await getPool(); const out = [];
-  await pmap(pool, 6, async p => {
-    const [L, a] = await Promise.all([HM.gamelog(p.id), HM.athlete(p.id).catch(() => null)]);
-    L.games.filter(g => g.res).forEach(g => {
-      const fp = HM.gameFP(L, g);
-      out.push({ pid: p.id, eid: g.eid, name: p.name, last: a?.last || '', pos: a?.pos || p.pos, teamId: a?.teamId || p.teamId, week: g.week, date: g.date, ha: g.at === '@' ? '@' : 'vs', opp: g.opp, oppId: g.oppId, res: g.res, score: g.score,
-        quad: quad(L, g, a?.pos || p.pos).map(([v, l]) => [v || 0, l]), tags: tagsOf(L, g).filter(t => BADGE[t]).slice(0, 5), fp, tier: tierFor(fp) });
-    });
-  });
-  PPOOL = out; return out;
+  const pool = await getPool();
+  PPOOL = await perfsFor(pool.filter(p => p.star)); return PPOOL;
 }
 function rollPerf(pp, odds) {
   let r = Math.random() * 100, tier = 'common';
@@ -992,7 +1001,50 @@ ${stand ? `<section class="band" style="padding-top:0"><div class="wrap"><div cl
 }
 
 const markSVG = () => $('.mark svg')?.outerHTML || '';
-const packArt = (kind = 'std') => `<span class="body"></span><span class="crimp t"></span><span class="crimp b"></span><span class="tear"></span><span class="lbl"><span class="pm">${markSVG()}</span><b>CLUTCH&rsquo;R</b><em>${kind === 'elite' ? 'ELITE' : kind === 'daily' ? 'DAILY' : kind === 'perf' ? 'PERFORMANCE' : esc(SEASON) + ' · SERIES 1'}</em><span>${PACK[kind].cards} card${PACK[kind].cards > 1 ? 's' : ''}</span></span>`;
+const packArt = (kind = 'std', arg) => {
+  const pl = kind === 'player' && arg ? (POOL || []).find(p => p.id === arg) : null;
+  const tid = kind === 'team' ? arg : pl ? pl.teamId : null, tm = tid ? T(tid) : null;
+  const emb = kind === 'team' && tm ? `<span class="pk-emb">${logo(tid, 'pk-logo')}</span>` : pl ? `<span class="pk-emb pk-pl">${face(pl.id, 'pk-face')}</span>` : `<span class="pm">${markSVG()}</span>`;
+  const em = kind === 'team' && tm ? esc((tm.nick || tm.abbr).toUpperCase()) : pl ? esc(pl.name.toUpperCase()) : kind === 'elite' ? 'ELITE' : kind === 'daily' ? 'DAILY' : kind === 'perf' ? 'PERFORMANCE' : kind === 'team' ? 'PICK A TEAM' : kind === 'player' ? 'PICK A PLAYER' : esc(SEASON) + ' · SERIES 1';
+  const tag = kind === 'team' ? 'Team pack' : kind === 'player' ? 'Player pack' : `${PACK[kind].cards} card${PACK[kind].cards > 1 ? 's' : ''}`;
+  return `<span class="body"${tm ? ` style="--pc:${esc(tm.color)};--pc2:${esc(ta(tid))}"` : ''}></span><span class="crimp t"></span><span class="crimp b"></span><span class="tear"></span><span class="lbl">${emb}<b>CLUTCH&rsquo;R</b><em>${em}</em><span>${tag}</span></span>`;
+};
+const PGROUP = p => p.pos === 'QB' ? 'QB' : ['RB', 'FB'].includes(p.pos) ? 'RB' : ['WR', 'TE'].includes(p.pos) ? 'WR' : 'DEF';
+const oddsTable = P => `<table class="mini odds"><tbody>${RORDER.slice().reverse().map(r => `<tr><td class="l">${RAR[r].name}</td><td>${P.odds[r]}%</td></tr>`).join('')}</tbody></table>`;
+const costBtn = (kind, arg) => { const P = PACK[kind]; return coins() >= P.cost ? `<button class="btn" data-open="${kind}" data-arg="${esc(arg)}">${coinSVG}Open · ${fmtC(P.cost)}</button>` : `<button class="btn" disabled>Need ${fmtC(P.cost - coins())} more coins</button>`; };
+function ownedTag(pid) { const c = S.cards.find(x => x.pid === pid); return c ? `<em class="own r-${c.rar}">${esc(RAR[c.rar].name)}</em>` : ''; }
+async function teamSheet(id) {
+  const pool = await getPool(); const tm = T(id), tp = pool.filter(p => p.teamId === id);
+  const nP = Math.min(3, tp.length), nG = PACK.team.cards - nP;
+  const m = $('#modal');
+  m.innerHTML = `<div class="mbox psheet" role="dialog" aria-modal="true" aria-label="${esc(tm.name)} pack"><button class="x" data-close aria-label="Close">×</button>
+   <div class="ps-art"><button class="pack k-team" data-open="team" data-arg="${esc(id)}" ${coins() >= PACK.team.cost ? '' : 'disabled'} aria-label="Open ${esc(tm.nick)} pack">${packArt('team', id)}</button></div>
+   <div><h2>${esc(tm.name)} pack</h2><p class="sub">${nP} ${esc(tm.nick)} player card${nP === 1 ? '' : 's'} + ${nG} real ${esc(tm.nick)} game${nG === 1 ? '' : 's'} as performance cards. Games you don't own yet come first.</p>
+   <h3>Players in this pack</h3><div class="psl">${tp.map(p => `<a class="psr" href="#player-${esc(p.id)}">${avatar(p.id, p.teamId)}<span><b>${esc(p.name)}</b><small>${esc(p.pos)}${p.star ? ' · League leader' : ''}</small></span>${ownedTag(p.id)}</a>`).join('')}</div>
+   <h3 style="margin-top:16px">Card odds</h3>${oddsTable(PACK.team)}
+   <p style="margin-top:16px">${costBtn('team', id)}</p></div></div>`;
+  m.hidden = false;
+}
+async function playerSheet(pid) {
+  const pool = await getPool(); const pl = pool.find(p => p.id === pid); if (!pl) return;
+  const m = $('#modal');
+  m.innerHTML = `<div class="mbox psheet" role="dialog" aria-modal="true" aria-label="${esc(pl.name)} pack"><button class="x" data-close aria-label="Close">×</button><div class="ps-art"><div class="sk" style="aspect-ratio:9/14;width:180px;margin:auto"></div></div><div><h2>${esc(pl.name)} pack</h2><p class="sub">Loading his games…</p></div></div>`;
+  m.hidden = false;
+  const games = await perfOf(pl).catch(() => []);
+  if ($('#modal').hidden) return;
+  const mine = S.cards.find(c => c.pid === pid), ownG = games.filter(g => (S.perfs || []).some(x => x.pid === g.pid && x.eid === g.eid)).length;
+  const nG = Math.min(PACK.player.cards - 1, games.length), best = games.reduce((b, g) => !b || g.fp > b.fp ? g : b, null);
+  const tiers = TIERS.map(t => [t, games.filter(g => g.tier === t.k).length]).filter(([, n]) => n);
+  m.innerHTML = `<div class="mbox psheet" role="dialog" aria-modal="true" aria-label="${esc(pl.name)} pack"><button class="x" data-close aria-label="Close">×</button>
+   <div class="ps-art"><button class="pack k-player" data-open="player" data-arg="${esc(pid)}" ${coins() >= PACK.player.cost ? '' : 'disabled'} aria-label="Open ${esc(pl.name)} pack">${packArt('player', pid)}</button></div>
+   <div><h2>${esc(pl.name)} pack</h2><p class="sub">His player card at better odds + ${nG} of his real games this season as performance cards. Stack them on his card for double XP.</p>
+   <p>${mine ? `You own his <b>${esc(RAR[mine.rar].name)}</b> card. A rarer pull upgrades it and keeps its XP; anything else pays ${coinSVG} duplicate coins.` : "You don't own his card yet."}</p>
+   <h3>His games</h3><p class="muted" style="margin-top:0">${games.length} completed game${games.length === 1 ? '' : 's'}${games.length ? ` · you own ${ownG}` : ''}${best ? ` · best: ${best.fp} pts, Wk ${esc(best.week)} ${esc(best.ha)} ${esc(best.opp)}` : ''}</p>
+   ${tiers.length ? `<div class="tcount">${tiers.map(([t, n]) => `<span style="--t1:${t.c1}"><i></i>${n} ${esc(t.name)}</span>`).join('')}</div>` : ''}
+   <h3 style="margin-top:16px">Card odds</h3>${oddsTable(PACK.player)}
+   <p class="muted" style="font-size:13px">The last game slot uses boosted odds toward his best performances.</p>
+   <p style="margin-top:16px">${costBtn('player', pid)}</p></div></div>`;
+}
 function packBtn(left, kind = 'daily') {
   return `<button class="pack k-${kind}" ${left ? `data-open="${kind}"` : 'disabled'} aria-label="Open ${PACK[kind].name}">${packArt(kind)}</button>`;
 }
@@ -1321,7 +1373,14 @@ async function packs() {
   const by = {}; pool.forEach(p => { const k = ['QB', 'RB', 'WR', 'TE'].includes(p.pos) ? p.pos : 'Defense'; (by[k] ||= []).push(p); });
   return `<section class="turf band"><div class="wrap"><div class="weekhead"><div><h1>Store</h1><p class="sub">Packs cost coins, and coins come from playing. You can own each player once: a better finish upgrades your card, anything else turns into coins.</p></div>
    <div class="wallet"><span>${coinSVG}<b class="n" data-count>${fmtC(coins())}</b></span><small>coins${S.bonus ? ` · ${S.bonus} pack ticket${S.bonus > 1 ? 's' : ''}` : ''}</small></div></div>
+   <h2 class="sth">Random packs</h2><p class="sub sts">Any player in the set, from every team.</p>
    <div class="store">${['daily', 'std', 'perf', 'elite'].map(packTile).join('')}</div></div></section>
+  <section class="band" id="teampacks"><div class="wrap"><h2 class="sth">Team packs <span class="cost">${coinSVG}${fmtC(PACK.team.cost)}</span></h2><p class="sub sts">Pick your team: up to 3 of its players plus its own real games as performance cards.</p>
+   <div class="tgrid">${Object.values(TEAMS).filter(t => t.id && pool.some(p => p.teamId === t.id)).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(t => { const tp = pool.filter(p => p.teamId === t.id), own = tp.filter(p => S.cards.some(c => c.pid === p.id)).length; return `<button class="tpk${own === tp.length ? ' done' : ''}" data-tpack="${esc(t.id)}" style="--tc:${esc(tc(t.id))}" aria-label="${esc(t.name)} pack">${logo(t.id, 'tpl')}<b>${esc(t.abbr)}</b><small>${own}/${tp.length}</small><i style="width:${(own / tp.length * 100).toFixed(0)}%"></i></button>`; }).join('')}</div></div></section>
+  <section class="band" id="playerpacks"><div class="wrap"><h2 class="sth">Player packs <span class="cost">${coinSVG}${fmtC(PACK.player.cost)}</span></h2><p class="sub sts">Pick any player in the set: his card at better odds plus 3 of his real games.</p>
+   <div class="pfbar"><input id="psrch" type="search" placeholder="Search ${pool.length} players" autocomplete="off" aria-label="Search players in the set"><div class="chips" id="pfc">${[['star', 'Stars'], ['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR/TE'], ['DEF', 'Defense'], ['mine', 'Owned'], ['all', 'All']].map(([k, l], i) => `<button class="chip" data-pf="${k}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
+   <div class="pgrid" id="pgrid">${pool.slice().sort((a, b) => (b.star - a.star) || a.name.localeCompare(b.name)).map(p => `<button class="ppk" data-ppack="${esc(p.id)}" data-g="${PGROUP(p)}" data-s="${p.star ? 1 : 0}" data-o="${S.cards.some(c => c.pid === p.id) ? 1 : 0}" data-n="${esc((p.name + ' ' + p.team + ' ' + (T(p.teamId).nick || '')).toLowerCase())}"${p.star ? '' : ' hidden'}>${avatar(p.id, p.teamId)}<span><b>${esc(p.name)}</b><small>${esc(p.pos)} · ${esc(T(p.teamId).abbr || p.team)}</small></span>${ownedTag(p.id)}</button>`).join('')}</div>
+   <p class="muted" id="pnone" hidden>No players match.</p></div></section>
   <section class="band"><div class="wrap grid3">
    <div class="panel"><h3>Earn coins</h3><table class="mini"><tbody>
     <tr><td class="l">Daily check-in</td><td class="n">${COIN.daily}–${COIN.daily + COIN.streakMax}</td></tr>
@@ -1386,34 +1445,57 @@ async function showCard(uid) {
 /* ---------- pack opening ---------- */
 function roll(odds) { let r = Math.random() * 100; for (const k of ['ice', 'gold', 'chrome']) { r -= odds[k]; if (r < 0) return k; } return 'base'; }
 let OPENING = false;
-async function openPack(kind) {
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+async function openPack(kind, arg) {
   kind = PACK[kind] ? kind : 'std'; const PK = PACK[kind];
   if (OPENING) return;
+  if ((kind === 'team' || kind === 'player') && !arg) return;
   if (kind === 'daily' && !dailyFree()) { toast(`Today's free pack is opened. Next one in ${untilMidnight()}.`); return; }
   if (kind !== 'daily' && !(kind === 'std' && S.bonus) && coins() < PK.cost) { toast(`You need ${fmtC(PK.cost - coins())} more coins. Earn them in Play.`); return; }
-  OPENING = true;
-  try { await openPackInner(kind, PK); } finally { OPENING = false; }
+  OPENING = true; closeModal();
+  try { await openPackInner(kind, PK, arg); } catch (e) { console.error(e); toast("Couldn't open that pack right now. No coins were spent."); } finally { OPENING = false; }
 }
-async function openPackInner(kind, PK) {
+async function openPackInner(kind, PK, arg) {
   const pool = await getPool();
-  const picks = [];
-  while (picks.length < PK.cards && picks.length < pool.length) { const p = pool[Math.floor(Math.random() * pool.length)]; if (!picks.includes(p)) picks.push(p); }
-  const ath = await Promise.all(picks.map(p => HM.athlete(p.id).catch(() => null)));
   const at = new Date().toISOString();
-  const cards = picks.map((p, i) => ({ uid: Date.now().toString(36) + i + Math.random().toString(36).slice(2, 6), pid: p.id, name: p.name, last: ath[i]?.last || '', pos: p.pos, teamId: ath[i]?.teamId || p.teamId, team: ath[i]?.team || p.team, jersey: ath[i]?.jersey || '', rar: roll(PK.odds), at }));
-  // some slots become real-game performance cards, drawn at random from every completed game of the set's players
-  const PPL = PK.perf && PK.perf.some(Boolean) ? await perfPool().catch(() => []) : [];
   const ET = { legendary: 'ice', epic: 'gold', rare: 'chrome', uncommon: 'base', common: 'base' };
-  (PK.perf || []).forEach((ch, i) => {
-    if (!cards[i] || !PPL.length || Math.random() >= ch) return;
-    const odds = PERF_ODDS[PK.hotLast && i === PK.cards - 1 ? 'hot' : PK.perfOdds];
-    let pf = rollPerf(PPL, odds), tries = 0;
-    while (cards.some(c => c.type === 'perf' && c.pid === pf.pid && c.eid === pf.eid) && tries++ < 5) pf = rollPerf(PPL, odds);
-    cards[i] = { ...pf, type: 'perf', uid: 'p' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 6), got: at, rar: ET[pf.tier] };
-  });
+  const owns = pf => (S.perfs || []).some(x => x.pid === pf.pid && x.eid === pf.eid);
+  // draw n distinct performances from a list; prefer games you don't own yet
+  const drawPerfs = (list, n, oddsFor) => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const left = list.filter(pf => !out.some(o => o.pid === pf.pid && o.eid === pf.eid)); if (!left.length) break;
+      const fresh = left.filter(pf => !owns(pf));
+      out.push(rollPerf(fresh.length ? fresh : left, PERF_ODDS[oddsFor(i)]));
+    }
+    return out;
+  };
+  let picks, perfs = [], label = PK.name;
+  if (kind === 'team') {
+    const tp = shuffle(pool.filter(p => p.teamId === arg)); if (!tp.length) { toast('No players from that team are in the set yet.'); return; }
+    picks = tp.slice(0, Math.min(3, tp.length));
+    perfs = drawPerfs(await perfsFor(tp), PK.cards - picks.length, () => PK.perfOdds);
+    label = `${T(arg).nick || T(arg).abbr} pack`;
+  } else if (kind === 'player') {
+    const pl = pool.find(p => p.id === arg); if (!pl) { toast("That player isn't in the card set."); return; }
+    picks = [pl];
+    perfs = drawPerfs(await perfOf(pl), PK.cards - 1, i => i === PK.cards - 2 ? 'hot' : 'base');
+    label = `${pl.name} pack`;
+  } else {
+    picks = shuffle(pool).slice(0, PK.cards);
+    const PPL = (PK.perf || []).some(Boolean) ? await perfPool().catch(() => []) : [];
+    const slots = (PK.perf || []).map((ch, i) => ch && Math.random() < ch ? i : -1).filter(i => i >= 0 && PPL.length);
+    perfs = drawPerfs(PPL, slots.length, i => PK.hotLast && i === slots.length - 1 ? 'hot' : PK.perfOdds);
+    picks = picks.slice(0, PK.cards - perfs.length);
+  }
+  const ath = await Promise.all(picks.map(p => HM.athlete(p.id).catch(() => null)));
+  const cards = [
+    ...picks.map((p, i) => ({ uid: Date.now().toString(36) + i + Math.random().toString(36).slice(2, 6), pid: p.id, name: p.name, last: ath[i]?.last || '', pos: p.pos, teamId: ath[i]?.teamId || p.teamId, team: ath[i]?.team || p.team, jersey: ath[i]?.jersey || '', rar: roll(PK.odds), at })),
+    ...perfs.map((pf, i) => ({ ...pf, type: 'perf', uid: 'p' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 6), got: at, rar: ET[pf.tier] }))
+  ];
   if (kind === 'daily') S.dailyPack = today();
   else if (kind === 'std' && S.bonus) S.bonus--;
-  else spend(PK.cost, `Opened ${PK.name}`);
+  else spend(PK.cost, `Opened ${label}`);
   // one card per player: a better finish upgrades yours, anything else converts to coins
   const ORD = ['base', 'chrome', 'gold', 'ice'];
   let dupeCoins = 0;
@@ -1434,7 +1516,7 @@ async function openPackInner(kind, PK) {
   const wait = ms => new Promise(r => setTimeout(r, RM ? 0 : ms));
   const ov = $('#ov');
   ov.className = 'ov';
-  ov.innerHTML = `<div class="rip k-${kind}" role="button" tabindex="0" aria-label="Rip the pack open"><div class="beam"></div><div class="pk-bot"><div class="pk-art">${packArt(kind)}</div></div><div class="pk-top"><div class="pk-art">${packArt(kind)}</div></div></div><p class="hint">Tap to rip it open</p>`;
+  ov.innerHTML = `<div class="rip k-${kind}" role="button" tabindex="0" aria-label="Rip the pack open"><div class="beam"></div><div class="pk-bot"><div class="pk-art">${packArt(kind, arg)}</div></div><div class="pk-top"><div class="pk-art">${packArt(kind, arg)}</div></div></div><p class="hint">Tap to rip it open</p>`;
   ov.hidden = false;
   const rip = $('.rip', ov);
   await new Promise(res => { const go = () => { rip.removeEventListener('click', go); res(); }; rip.addEventListener('click', go); rip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); }); rip.focus(); });
@@ -1594,6 +1676,16 @@ function watchCards(root) { (root.querySelectorAll ? root.querySelectorAll('.car
 new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches && n.matches('.card, .pcard')) watchCards(n.parentNode || document); else watchCards(n); } }))).observe(document.body, { childList: true, subtree: true });
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 /* ---------- events ---------- */
+function filterPlayers() {
+  const f = $('#pfc .chip[aria-pressed=true]')?.dataset.pf || 'star', q = ($('#psrch')?.value || '').trim().toLowerCase();
+  let n = 0;
+  $$('#pgrid .ppk').forEach(b => {
+    const ok = q ? b.dataset.n.includes(q) : f === 'all' || (f === 'star' ? b.dataset.s === '1' : f === 'mine' ? b.dataset.o === '1' : b.dataset.g === f);
+    b.hidden = !ok; if (ok) n++;
+  });
+  const none = $('#pnone'); if (none) none.hidden = n > 0;
+}
+document.addEventListener('input', e => { if (e.target.id === 'psrch') filterPlayers(); });
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.classList.add('gone'); }, true);
 // header: solid once scrolled, slides away while scrolling down, back on any scroll up (one rAF per frame max)
 let lastY = scrollY, scRaf = 0;
@@ -1609,7 +1701,10 @@ addEventListener('scroll', () => {
 }, { passive: true });
 document.addEventListener('click', e => {
   const t = e.target;
-  const open = t.closest('[data-open]'); if (open && !open.disabled) { e.preventDefault(); openPack(open.dataset.open || 'daily'); return; }
+  const tpk = t.closest('[data-tpack]'); if (tpk) { teamSheet(tpk.dataset.tpack); return; }
+  const ppk = t.closest('[data-ppack]'); if (ppk) { playerSheet(ppk.dataset.ppack); return; }
+  const pf = t.closest('[data-pf]'); if (pf) { $$('#pfc .chip').forEach(c => c.setAttribute('aria-pressed', c === pf)); filterPlayers(); return; }
+  const open = t.closest('[data-open]'); if (open && !open.disabled) { e.preventDefault(); openPack(open.dataset.open || 'daily', open.dataset.arg); return; }
   if (t.closest('[data-claim]')) { claimDaily(); return; }
   const pk = t.closest('[data-pick-g]');
   if (pk && !pk.disabled) { setPick(pk.dataset.pickG, pk.dataset.pickT, pk.dataset.wk); $$(`[data-pick-g="${pk.dataset.pickG}"]`).forEach(b => b.classList.toggle('on', b === pk)); const v = pk.parentElement.querySelector('.pv'); if (v) v.innerHTML = `<span class="pk">Picked ${esc(T(pk.dataset.pickT).abbr)}</span>`; return; }
