@@ -522,9 +522,9 @@ function drawWP(sum) {
 
 /* ---------- economy: coins are earned, packs cost coins ---------- */
 const PACK = {
-  daily: { name: 'Daily pack', cards: 1, cost: 0, odds: { base: 82, chrome: 14, gold: 3.6, ice: .4 }, perf: [.25], perfOdds: 'base' },
+  daily: { name: 'Daily pack', cards: 4, cost: 0, odds: { base: 82, chrome: 14, gold: 3.6, ice: .4 }, perf: [0, 0, 0, 1], perfOdds: 'base' },
   std: { name: 'Standard pack', cards: 4, cost: 300, odds: { base: 75, chrome: 18, gold: 6, ice: 1 }, perf: [0, 0, 0, 1], perfOdds: 'base' },
-  perf: { name: 'Performance pack', cards: 3, cost: 450, odds: { base: 75, chrome: 18, gold: 6, ice: 1 }, perf: [1, 1, 1], perfOdds: 'base', hotLast: true },
+  perf: { name: 'Performance pack', cards: 4, cost: 450, odds: { base: 75, chrome: 18, gold: 6, ice: 1 }, perf: [1, 1, 1, 1], perfOdds: 'base', hotLast: true },
   elite: { name: 'Elite pack', cards: 4, cost: 1200, odds: { base: 40, chrome: 38, gold: 18, ice: 4 }, perf: [0, 0, 0, 1], perfOdds: 'hot' }
 };
 const DUPE = { base: 15, chrome: 45, gold: 140, ice: 450 };
@@ -605,9 +605,9 @@ function packTile(kind) {
   else btn = coins() >= P.cost ? `<button class="btn" data-open="${kind}">${coinSVG}${fmtC(P.cost)}</button>` : `<button class="btn" disabled>Need ${fmtC(P.cost - coins())} more</button>`;
   const avail = kind === 'daily' ? dailyFree() : (kind === 'std' && S.bonus) || coins() >= P.cost;
   return `<div class="ptile k-${kind}"><button class="pack" ${avail ? `data-open="${kind}"` : 'disabled'} aria-label="Open ${P.name}">${packArt(kind)}</button>
-   <h3>${P.name}</h3><p class="muted">${kind === 'std' || kind === 'elite' ? '3 player cards + 1 performance' : kind === 'perf' ? '3 performance cards' : '1 card · free every day'}</p>
-   ${kind === 'perf' ? `<table class="mini odds"><tbody>${TIERS.map(t => `<tr><td class="l"><i class="tdot" style="background:${t.c1}"></i>${t.name}</td><td>${PERF_ODDS.base[t.k]}%</td></tr>`).join('')}</tbody></table><p class="muted" style="font-size:13px;margin:6px 0 0">3 real games. The last slot uses boosted odds.</p>`
-     : `<table class="mini odds"><tbody>${RORDER.slice().reverse().map(r => `<tr><td class="l">${RAR[r].name}</td><td>${P.odds[r]}%</td></tr>`).join('')}<tr><td class="l">Performance card</td><td>${kind === 'daily' ? '25% chance' : kind === 'std' ? '1 every pack' : '1 every pack, boosted'}</td></tr></tbody></table>`}${btn}</div>`;
+   <h3>${P.name}</h3><p class="muted">${kind === 'perf' ? '4 performance cards' : '3 player cards + 1 performance'}${kind === 'daily' ? ' · free every day' : ''}</p>
+   ${kind === 'perf' ? `<table class="mini odds"><tbody>${TIERS.map(t => `<tr><td class="l"><i class="tdot" style="background:${t.c1}"></i>${t.name}</td><td>${PERF_ODDS.base[t.k]}%</td></tr>`).join('')}</tbody></table><p class="muted" style="font-size:13px;margin:6px 0 0">4 real games. The last slot uses boosted odds.</p>`
+     : `<table class="mini odds"><tbody>${RORDER.slice().reverse().map(r => `<tr><td class="l">${RAR[r].name}</td><td>${P.odds[r]}%</td></tr>`).join('')}<tr><td class="l">Performance card</td><td>${kind === 'elite' ? '1 every pack, boosted' : '1 every pack'}</td></tr></tbody></table>`}${btn}</div>`;
 }
 
 /* play: picks + draft + coins */
@@ -726,16 +726,30 @@ function rollPerf(pp, odds) {
   return pp[Math.floor(Math.random() * pp.length)];
 }
 function badgeHTML(t) { const [c, ic] = BADGE[t]; return `<span class="pbd" style="--bc:${c}" title="${esc(TAGLABEL[t] || t)}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[ic]}</svg></span>`; }
+function perfHead(p) {
+  const q = Object.fromEntries(p.quad.map(([v, l]) => [l, v]));
+  let key;
+  if ('PYDS' in q) key = 'PYDS'; else if ('RUYD' in q) key = 'RUYD'; else if ('YDS' in q) key = 'YDS';
+  else key = q.INT >= 1 ? 'INT' : q.SCK >= 1 ? 'SCK' : 'TKL';
+  const names = { PYDS: 'Pass yards', RUYD: 'Rush yards', YDS: 'Rec yards', INT: q.INT === 1 ? 'Interception' : 'Interceptions', SCK: 'Sacks', TKL: 'Tackles' };
+  const short = { PTD: 'TD', RUTD: 'TD', RCYD: 'Rec yds', RUYD: 'Rush yds', PYDS: 'Pass yds', SCK: 'Sacks', TKL: 'Tkl', TGT: 'Tgt', REC: 'Rec', INT: 'Int', PD: 'PD', TD: 'TD', YDS: 'Yds' };
+  return { val: q[key], label: names[key], rest: p.quad.filter(([, l]) => l !== key).map(([v, l]) => [v, short[l] || l]) };
+}
 function perfCardHTML(p, opts = {}) {
-  const t = TIER[p.tier], tags = p.tags.length ? p.tags : [];
-  return `<div class="pcard idle t-${p.tier}" data-puid="${esc(p.uid || '')}" style="--t1:${t.c1};--t2:${t.c2};--tg:${t.glow}" role="button" tabindex="0" aria-label="${esc(p.name)} performance, week ${esc(p.week)}, ${t.name}">
-  <div class="pin"><div class="ptop"><span>PERFORMANCE</span><span class="n">${p.fp} <small>PTS</small></span></div>
-   <div class="ptray"><em>${t.name}</em><div class="pbds">${tags.length ? tags.map(badgeHTML).join('') : '<span class="pnob">No badges</span>'}</div></div>
-   <div class="pwho">${avatar(p.pid, p.teamId)}<b>${esc(p.name)}</b></div>
-   <div class="pteam">${logo(p.teamId, 'pl')}<span>${esc((T(p.teamId).nick || '').toUpperCase())}</span></div>
-   <div class="pq">${p.quad.map(([v, l]) => `<span><b class="n">${esc(v)}</b><small>${esc(l)}</small></span>`).join('')}</div>
-   <div class="pscore">${logo(p.oppId, 'pl')}<span>${esc(p.ha)} ${esc(T(p.oppId).abbr || p.opp)} · <b class="${p.res === 'W' ? 'w' : p.res === 'L' ? 'lo' : ''}">${esc(p.res)}</b> ${esc(p.score)}</span></div>
-   <div class="pcfoot"><span>${esc(T(p.teamId).abbr)} ${esc(SEASON)} · WK ${esc(p.week)}</span><span>${opts.pulled ? esc(opts.pulled) : esc(new Date(p.date).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span></div>
+  const t = TIER[p.tier], h = perfHead(p), tc1 = tc(p.teamId), tm = T(p.teamId), op = T(p.oppId);
+  const date = new Date(p.date).toLocaleDateString([], { month: 'short', day: 'numeric' }).toUpperCase();
+  return `<div class="pcard idle t-${p.tier}" data-puid="${esc(p.uid || '')}" style="--t1:${t.c1};--t2:${t.c2};--tg:${t.glow};--tc:${esc(tc1)}" role="button" tabindex="0" aria-label="${esc(p.name)} performance, week ${esc(p.week)}, ${t.name}">
+  <div class="pc2">
+   <div class="pc-top"><span class="pc-tier">${t.name}</span><span class="pc-pts"><b class="n">${p.fp}</b>PTS</span></div>
+   <div class="pc-hero">${logo(p.teamId, 'pc-wm')}<span class="pc-fp n">${Math.round(p.fp)}</span>${face(p.pid, 'pc-ph')}
+    <div class="pc-head"><b class="n">${esc(h.val)}</b><span>${esc(h.label)}</span></div></div>
+   <div class="pc-name"><b>${esc(p.name)}</b><span>${esc(p.pos)} · ${esc(tm.nick || tm.abbr || '')}</span></div>
+   <div class="pc-pills">${h.rest.map(([v, l]) => `<span><b class="n">${esc(v)}</b>${esc(l)}</span>`).join('')}</div>
+   ${p.tags.length ? `<div class="pc-bd">${p.tags.slice(0, 5).map(badgeHTML).join('')}</div>` : '<div class="pc-bd"></div>'}
+   <div class="pc-stub">
+    <div class="pc-m">${logo(p.teamId, 'pc-lg')}<span class="pc-sc"><em class="${p.res === 'W' ? 'w' : p.res === 'L' ? 'lo' : ''}">${esc(p.res)}</em> ${esc(p.score)}</span>${logo(p.oppId, 'pc-lg')}</div>
+    <div class="pc-meta"><span>WK ${esc(p.week)} · ${esc(p.ha)} ${esc(op.abbr || p.opp)}</span><span>${opts.pulled ? esc(opts.pulled) : date}</span></div>
+   </div>
   </div><span class="pglare"></span></div>`;
 }
 
@@ -946,7 +960,7 @@ ${playing.length ? `<section class="band" style="padding-bottom:0"><div class="w
   ${top.length ? `<ol class="hot">${top.map((p, i) => `<li><span class="rk">${i + 1}</span>${avatar(p.id, p.teamId)}<div><a href="#player-${esc(p.id)}">${esc(p.name)}</a> ${tag(p.teamId, p.abbr)}<div class="ln">${esc(p.parts.join(' · '))}</div><div class="bar" style="--tc:${esc(tc(p.teamId))}"><i style="width:${Math.max(4, p.fp / max * 100).toFixed(1)}%"></i></div></div><span class="pts n">${p.fp}<small>pts</small></span></li>`).join('')}</ol>` : '<div class="empty">Box scores show up here once games kick off.</div>'}
   </div>
   <div><div class="panel"><div class="station" style="grid-template-columns:auto minmax(0,1fr)">${packBtn(dailyFree(), 'daily')}
-    <div><h2>Daily pack</h2><p class="sub">${dailyFree() ? 'One free card a day. Everything else you earn.' : `Opened. Next free card in ${untilMidnight()}.`}</p>
+    <div><h2>Daily pack</h2><p class="sub">${dailyFree() ? 'Free every day: 3 players + 1 performance. Everything else you earn.' : `Opened. Next free card in ${untilMidnight()}.`}</p>
     <div class="wallet sm"><span>${coinSVG}<b class="n">${fmtC(coins())}</b></span><small>coins</small></div>
     <p style="margin:10px 0 0;display:flex;gap:10px;flex-wrap:wrap">${canClaim() ? `<button class="btn" data-claim>Check in +${claimAmt()}</button>` : ''}<a class="btn ghost" href="#play">Earn coins</a></p></div></div>
   </div>
@@ -1413,29 +1427,50 @@ async function openPackInner(kind, PK) {
   await wait(950);
   const order = ['base', 'chrome', 'gold', 'ice'];
   const best = cards.reduce((m, c) => order.indexOf(c.rar) > order.indexOf(m.rar) ? c : m, cards[0]);
-  ov.innerHTML = `<h2>${best.rar === 'base' ? 'Your pulls' : best.rar === 'chrome' ? 'Something shiny in here' : 'Big pull incoming'}</h2>
-   <div class="deal${cards.some(c => c.type === 'perf') ? ' hasperf' : ''}" style="grid-template-columns:repeat(${cards.length},minmax(0,${cards.length === 1 ? 260 : 220}px))">${cards.map((c, i) => `<div class="flip${c.rar !== 'base' ? ' tease-' + c.rar : ''}" style="--i:${i}" data-i="${i}" role="button" tabindex="0" aria-label="Flip card ${i + 1}"><div class="fl"><div class="back"><div class="bi"><span class="pm">${markSVG()}</span></div></div><div class="front">${c.type === 'perf' ? perfCardHTML(c, { pulled: 'New' }) : cardHTML(c, cardXP(c, logs[i]))}</div></div></div>`).join('')}</div>
-   <div class="pulled" id="pulled"></div><div class="ovbtns"><button class="btn ghost" id="revall">Flip all</button><button class="btn" id="done" style="opacity:.0;pointer-events:none">Done</button></div><canvas id="fx"></canvas>`;
-  let flipped = 0;
+  const N = cards.length;
+  const front = (c, i) => c.type === 'perf' ? perfCardHTML(c, { pulled: 'New' }) : cardHTML(c, cardXP(c, logs[i]));
+  const resLabel = oc => oc.kind === 'new' ? 'New card' : oc.kind === 'up' ? `Upgraded from ${esc(RAR[oc.from].name)}` : `Duplicate · ${coinSVG}+${oc.coins}`;
+  ov.innerHTML = `<h2 id="rvh">${best.rar === 'base' ? 'Your pulls' : best.rar === 'chrome' ? 'Something shiny in here' : 'Big pull incoming'}</h2>
+   <div class="stage" id="stage">${cards.map((c, i) => `<div class="flip${c.rar !== 'base' ? ' tease-' + c.rar : ''}${c.type === 'perf' ? ' isperf' : ''}" style="--i:${i};z-index:${N - i}" data-i="${i}" role="button" tabindex="0" aria-label="Card ${i + 1} of ${N}"><div class="fl"><div class="back"><div class="bi"><span class="pm">${markSVG()}</span>${c.type === 'perf' ? '<em class="bperf">PERFORMANCE</em>' : ''}</div></div><div class="front">${front(c, i)}</div></div></div>`).join('')}</div>
+   <div class="rmeta"><div class="pulled" id="pulled"></div><div class="rcount"><b id="rcur">1</b> / ${N}<span id="rhint">Tap to flip</span></div></div>
+   <div class="ovbtns"><button class="btn ghost" id="revall">Skip to results</button><button class="btn" id="done" hidden>Done</button></div><canvas id="fx"></canvas>`;
+  let cur = 0, busy = false;
+  const flips = $$('.flip', ov);
   const flip = el => {
     if (el.classList.contains('open')) return;
-    const c = cards[+el.dataset.i], oc = outcome[+el.dataset.i]; el.classList.add('open'); flipped++; buzz(c.rar === 'base' ? 8 : [20, 40, 30]);
-    const lab = document.createElement('div'); lab.className = 'res res-' + oc.kind;
-    lab.innerHTML = oc.kind === 'new' ? 'New card' : oc.kind === 'up' ? `Upgraded from ${esc(RAR[oc.from].name)}` : `Duplicate · ${coinSVG}+${oc.coins}`;
+    const i = +el.dataset.i, c = cards[i], oc = outcome[i]; el.classList.add('open'); buzz(c.rar === 'base' ? 8 : [20, 40, 30]);
+    const lab = document.createElement('div'); lab.className = 'res res-' + oc.kind; lab.innerHTML = resLabel(oc);
     setTimeout(() => el.appendChild(lab), RM ? 0 : 500);
+    const p = $('#pulled');
+    p.innerHTML = c.type === 'perf' ? `<span class="${c.rar === 'gold' ? 'gold' : c.rar === 'ice' ? 'ice' : ''}">${esc(TIER[c.tier].name)} performance · ${esc(c.name)}, Wk ${esc(c.week)}</span>` : `<span class="${c.rar === 'gold' ? 'gold' : c.rar === 'ice' ? 'ice' : ''}">${esc(RAR[c.rar].name)} ${esc(c.name)}</span>`;
     if (c.rar !== 'base') {
       setTimeout(() => {
         el.classList.add('glow-' + c.rar);
         const b = document.createElement('span'); b.className = 'burst'; b.style.setProperty('--bc', c.rar === 'gold' ? '#ffe18a' : c.rar === 'ice' ? '#b9a8ff' : '#e8eef2'); el.appendChild(b); setTimeout(() => b.remove(), 900);
         confetti(el, c.rar);
         if (c.rar === 'ice') { ov.classList.add('flash', 'quake'); setTimeout(() => ov.classList.remove('flash', 'quake'), 600); }
-        const p = $('#pulled'); p.innerHTML = `<span class="${c.rar === 'gold' ? 'gold' : c.rar === 'ice' ? 'ice' : ''}">${c.type === 'perf' ? `${esc(TIER[c.tier].name)} performance: ${esc(c.name)}, Wk ${esc(c.week)}` : `${esc(RAR[c.rar].name)} ${esc(c.name)}!`}</span>`;
       }, RM ? 0 : 420);
     }
-    if (flipped === cards.length) { const d = $('#done'); d.style.opacity = 1; d.style.pointerEvents = 'auto'; $('#revall').style.display = 'none'; const nNew = outcome.filter(o => o.kind === 'new').length, nUp = outcome.filter(o => o.kind === 'up').length; if (best.rar === 'base' || !$('#pulled').textContent) $('#pulled').textContent = [nNew && `${nNew} new`, nUp && `${nUp} upgraded`, dupeCoins && `duplicates paid ${fmtC(dupeCoins)} coins`].filter(Boolean).join(' · ') || 'Done'; }
+    $('#rhint').textContent = i < N - 1 ? 'Tap for next' : 'Tap for results';
   };
-  $$('.flip', ov).forEach(el => { el.addEventListener('click', () => flip(el)); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(el); } }); });
-  $('#revall').onclick = () => $$('.flip:not(.open)', ov).forEach((el, i) => setTimeout(() => flip(el), i * 260));
+  const summary = () => {
+    const nNew = outcome.filter(o => o.kind === 'new').length, nUp = outcome.filter(o => o.kind === 'up').length;
+    $('#rvh').textContent = 'Pack complete';
+    $('#stage').outerHTML = `<div class="summary">${cards.map((c, i) => `<div class="sm-c" style="--i:${i}">${front(c, i)}<div class="res res-${outcome[i].kind}">${resLabel(outcome[i])}</div></div>`).join('')}</div>`;
+    $('#pulled').textContent = [nNew && `${nNew} new`, nUp && `${nUp} upgraded`, dupeCoins && `duplicates paid ${fmtC(dupeCoins)} coins`].filter(Boolean).join(' · ');
+    $('.rcount', ov).remove(); $('#revall').hidden = true; $('#done').hidden = false;
+    if (cards.some(c => c.type === 'perf')) $('#pulled').insertAdjacentHTML('beforeend', '<small class="rtip">Stack your performance card onto a player card from its card details.</small>');
+  };
+  const advance = () => {
+    if (busy) return;
+    const el = flips[cur];
+    if (!el.classList.contains('open')) { flip(el); return; }
+    busy = true; el.classList.add('gone');
+    setTimeout(() => { busy = false; cur++; if (cur >= N) summary(); else { $('#rcur').textContent = cur + 1; $('#rhint').textContent = 'Tap to flip'; flips[cur].focus(); } }, RM ? 0 : 380);
+  };
+  $('#stage').addEventListener('click', advance);
+  $('#stage').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); advance(); } });
+  $('#revall').onclick = () => { flips.forEach(el => el.classList.add('open')); summary(); };
   $('#done').onclick = () => { ov.hidden = true; ov.innerHTML = ''; if (dupeCoins) earn(dupeCoins, `Duplicates from ${PK.name}`); route(true); fillXP(S.cards).then(() => checkAch()); };
 }
 
