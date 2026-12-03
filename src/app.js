@@ -1512,16 +1512,18 @@ async function openPackInner(kind, PK, arg) {
     }
     return out;
   };
-  let picks, perfs = [], label = PK.name;
+  let picks, perfs = [], label = PK.name, scopeP = pool, scopeG = null;
   if (kind === 'team') {
     const tp = shuffle(pool.filter(p => p.teamId === arg)); if (!tp.length) { toast('No players from that team are in the set yet.'); return; }
     picks = tp.slice(0, Math.min(3, tp.length));
-    perfs = drawPerfs(await perfsFor(tp), PK.cards - picks.length, () => PK.perfOdds);
+    scopeP = tp; scopeG = await perfsFor(tp);
+    perfs = drawPerfs(scopeG, PK.cards - picks.length, () => PK.perfOdds);
     label = `${T(arg).nick || T(arg).abbr} pack`;
   } else if (kind === 'player') {
     const pl = pool.find(p => p.id === arg); if (!pl) { toast("That player isn't in the card set."); return; }
     picks = [pl];
-    perfs = drawPerfs(await perfOf(pl), PK.cards - 1, i => i === PK.cards - 2 ? 'hot' : 'base');
+    scopeP = [pl]; scopeG = await perfOf(pl);
+    perfs = drawPerfs(scopeG, PK.cards - 1, i => i === PK.cards - 2 ? 'hot' : 'base');
     label = `${pl.name} pack`;
   } else {
     picks = shuffle(pool).slice(0, PK.cards);
@@ -1538,6 +1540,18 @@ async function openPackInner(kind, PK, arg) {
   if (kind === 'daily') S.dailyPack = today();
   else if (kind === 'std' && S.bonus) S.bonus--;
   else spend(PK.cost, `Opened ${label}`);
+  // collection progress before this pack, for the animated bars on the summary
+  const progRows = () => {
+    const rows = [];
+    const hasG = g => (S.perfs || []).some(x => x.pid === g.pid && x.eid === g.eid);
+    if (kind === 'player') { const c = S.cards.find(x => x.pid === scopeP[0].id); rows.push({ k: 'card', label: `${scopeP[0].name} card`, have: c ? ORDR.indexOf(c.rar) + 1 : 0, total: 4, txt: c ? RAR[c.rar].name : 'Not owned' }); }
+    else rows.push({ k: 'set', label: kind === 'team' ? `${T(arg).nick || T(arg).abbr} player cards` : 'Card set', have: scopeP.filter(p => S.cards.some(c => c.pid === p.id)).length, total: scopeP.length });
+    if (scopeG) rows.push({ k: 'games', label: kind === 'team' ? `${T(arg).nick || T(arg).abbr} games` : `${scopeP[0].name} games`, have: scopeG.filter(hasG).length, total: scopeG.length });
+    else rows.push({ k: 'perfs', label: 'Performance cards owned', have: (S.perfs || []).length, total: 0 });
+    return rows;
+  };
+  const ORDR = ['base', 'chrome', 'gold', 'ice'];
+  const progBefore = progRows();
   // one card per player: a better finish upgrades yours, anything else converts to coins
   const ORD = ['base', 'chrome', 'gold', 'ice'];
   let dupeCoins = 0;
@@ -1554,63 +1568,158 @@ async function openPackInner(kind, PK, arg) {
   });
   save(); updPill();
   const logs = await Promise.all(cards.map(c => HM.gamelog(c.pid).catch(() => null)));
+  const N0 = cards.length;
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const wait = ms => new Promise(r => setTimeout(r, RM ? 0 : ms));
+  // reveal order: rarest last, so the pack builds up to its best card
+  { const rk = c => ORDR.indexOf(c.rar) * 2 + (c.type === 'perf' ? 1 : 0);
+    const ix = cards.map((c, i) => i).sort((a, b) => rk(cards[a]) - rk(cards[b]) || a - b);
+    const [c2, o2, l2] = [ix.map(i => cards[i]), ix.map(i => outcome[i]), ix.map(i => logs[i])];
+    cards.splice(0, N0, ...c2); outcome.splice(0, N0, ...o2); logs.splice(0, N0, ...l2); }
   const ov = $('#ov');
-  ov.className = 'ov';
-  ov.innerHTML = `<div class="rip k-${kind}" role="button" tabindex="0" aria-label="Rip the pack open"><div class="beam"></div><div class="pk-bot"><div class="pk-art">${packArt(kind, arg)}</div></div><div class="pk-top"><div class="pk-art">${packArt(kind, arg)}</div></div></div><p class="hint">Tap to rip it open</p>`;
-  ov.hidden = false;
-  const rip = $('.rip', ov);
-  await new Promise(res => { const go = () => { rip.removeEventListener('click', go); res(); }; rip.addEventListener('click', go); rip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); }); rip.focus(); });
-  rip.classList.add('torn'); buzz(30); $('.hint', ov).style.opacity = 0;
-  await wait(950);
-  const order = ['base', 'chrome', 'gold', 'ice'];
-  const best = cards.reduce((m, c) => order.indexOf(c.rar) > order.indexOf(m.rar) ? c : m, cards[0]);
-  const N = cards.length;
+  const N = cards.length, W = Math.min(innerWidth * 0.74, 320);
+  const RC = { base: '#b9b4ff', chrome: '#4fe3ff', gold: '#ffc23d', ice: '#a46bff' };
   const front = (c, i) => c.type === 'perf' ? perfCardHTML(c, { pulled: 'New' }) : cardHTML(c, cardXP(c, logs[i]));
-  const resLabel = oc => oc.kind === 'new' ? 'New card' : oc.kind === 'up' ? `Upgraded from ${esc(RAR[oc.from].name)}` : `Duplicate · ${coinSVG}+${oc.coins}`;
-  ov.innerHTML = `<h2 id="rvh">${best.rar === 'base' ? 'Your pulls' : best.rar === 'chrome' ? 'Something shiny in here' : 'Big pull incoming'}</h2>
-   <div class="stage" id="stage">${cards.map((c, i) => `<div class="flip${c.rar !== 'base' ? ' tease-' + c.rar : ''}${c.type === 'perf' ? ' isperf' : ''}" style="--i:${i};z-index:${N - i}" data-i="${i}" role="button" tabindex="0" aria-label="Card ${i + 1} of ${N}"><div class="fl"><div class="back"><div class="bi"><span class="pm">${markSVG()}</span>${c.type === 'perf' ? '<em class="bperf">PERFORMANCE</em>' : ''}</div></div><div class="front">${front(c, i)}</div></div></div>`).join('')}</div>
-   <div class="rmeta"><div class="pulled" id="pulled"></div><div class="rcount"><b id="rcur">1</b> / ${N}<span id="rhint">Tap to flip</span></div></div>
-   <div class="ovbtns"><button class="btn ghost" id="revall">Skip to results</button><button class="btn" id="done" hidden>Done</button></div><canvas id="fx"></canvas>`;
-  let cur = 0, busy = false;
-  const flips = $$('.flip', ov);
-  const flip = el => {
-    if (el.classList.contains('open')) return;
-    const i = +el.dataset.i, c = cards[i], oc = outcome[i]; el.classList.add('open'); buzz(c.rar === 'base' ? 8 : [20, 40, 30]);
-    const lab = document.createElement('div'); lab.className = 'res res-' + oc.kind; lab.innerHTML = resLabel(oc);
-    setTimeout(() => el.appendChild(lab), RM ? 0 : 500);
-    const p = $('#pulled');
-    p.innerHTML = c.type === 'perf' ? `<span class="${c.rar === 'gold' ? 'gold' : c.rar === 'ice' ? 'ice' : ''}">${esc(TIER[c.tier].name)} performance · ${esc(c.name)}, Wk ${esc(c.week)}</span>` : `<span class="${c.rar === 'gold' ? 'gold' : c.rar === 'ice' ? 'ice' : ''}">${esc(RAR[c.rar].name)} ${esc(c.name)}</span>`;
-    if (c.rar !== 'base') {
-      setTimeout(() => {
-        el.classList.add('glow-' + c.rar);
-        const b = document.createElement('span'); b.className = 'burst'; b.style.setProperty('--bc', c.rar === 'gold' ? '#ffe18a' : c.rar === 'ice' ? '#b9a8ff' : '#e8eef2'); el.appendChild(b); setTimeout(() => b.remove(), 900);
-        confetti(el, c.rar);
-        if (c.rar === 'ice') { ov.classList.add('flash', 'quake'); setTimeout(() => ov.classList.remove('flash', 'quake'), 600); }
-      }, RM ? 0 : 420);
-    }
-    $('#rhint').textContent = i < N - 1 ? 'Tap for next' : 'Tap for results';
+  const outTxt = oc => oc.kind === 'new' ? '<em class="oc new">New</em>' : oc.kind === 'up' ? `<em class="oc up">Upgraded from ${esc(RAR[oc.from].name)}</em>` : `<em class="oc dupe">Duplicate · ${coinSVG}+${oc.coins}</em>`;
+  const what = c => c.type === 'perf' ? `${esc(TIER[c.tier].name)} performance` : `${esc(RAR[c.rar].name)} player card`;
+  const nPerf = cards.filter(c => c.type === 'perf').length;
+  ov.className = 'ov rv'; ov.style.setProperty('--cw', W + 'px');
+  ov.innerHTML = `<div class="rv-wash"></div><div class="rv-top"><span class="rv-lbl">${esc(label)}</span><div class="rv-pips">${cards.map(() => '<i></i>').join('')}</div><button class="rv-skip" id="rvskip">Skip</button></div>
+   <div class="rv-hd" id="rvhd"><b>${N} cards inside</b><span>${N - nPerf} player card${N - nPerf === 1 ? '' : 's'}${nPerf ? ` + ${nPerf} performance${nPerf === 1 ? '' : 's'}` : ''}</span></div>
+   <div class="rv-stage" id="rvst"><div class="rv-rays"></div><div class="rv-deck" id="rvdeck">${cards.map((c, i) => `<div class="rv-card r-${c.rar}${c.type === 'perf' ? ' isperf' : ''}" data-i="${i}" style="--fi:${i - (N - 1) / 2}" aria-label="Card ${i + 1} of ${N}"><div class="rv-sh"><div class="rv-in"><div class="rv-back"><i class="rv-bfoil"></i><span class="rv-bmark">${markSVG()}</span><em>${c.type === 'perf' ? 'PERFORMANCE' : 'CLUTCH’R'}</em></div><div class="rv-front">${front(c, i)}</div></div></div></div>`).join('')}</div>
+    <div class="rv-pack" id="rvpack"><div class="rv-glow"></div><div class="rv-body"><div class="pk-art k-${kind}">${packArt(kind, arg)}</div></div><div class="rv-strip"><div class="pk-art k-${kind}">${packArt(kind, arg)}</div></div><svg class="rv-cut" viewBox="0 0 100 4" preserveAspectRatio="none"><polyline id="rvcut" points="${Array.from({ length: 21 }, (_, k) => `${k * 5},${k % 2 ? 0.6 : 3.4}`).join(' ')}" pathLength="1"/></svg><i class="rv-spark" id="rvspark"></i><div class="rv-finger" aria-hidden="true"></div></div></div>
+   <div class="rv-res" id="rvres" aria-live="polite"></div>
+   <div class="rv-foot"><p class="rv-hint" id="rvhint">Swipe across the top to tear it open</p><button class="btn rv-act" id="rvact">Tear it open</button></div><canvas id="fx"></canvas>`;
+  ov.hidden = false; document.documentElement.classList.add('rv-lock');
+  const pack = $('#rvpack'), strip = $('.rv-strip', ov), cut = $('#rvcut'), spark = $('#rvspark'), deck = $('#rvdeck'), act = $('#rvact'), hint = $('#rvhint');
+  const els = $$('.rv-card', ov), pips = $$('.rv-pips i', ov);
+  let phase = 'pack', cur = 0, busy = false;
+
+  /* ---- phase 1: tear the pack (drag along the top; tap or button tears it automatically) ---- */
+  const setTear = k => {
+    k = Math.max(0, Math.min(1, k));
+    cut.style.strokeDashoffset = String(1 - k);
+    strip.style.transform = `translate(${k * 4}px,${-k * 10}px) rotate(${-k * 5}deg)`;
+    pack.style.setProperty('--tk', k.toFixed(3));
+    spark.style.left = (k * 100) + '%'; spark.style.opacity = k > 0 && k < 1 ? 1 : 0;
   };
-  const summary = () => {
+  setTear(0);
+  const torn = new Promise(done => {
+    let x0 = null, dir = 0, k = 0, finished = false;
+    const finish = () => { if (finished) return; finished = true; done(); };
+    const auto = () => { if (finished || x0 !== null) return; const t0 = performance.now(); (function run(t) { const q = Math.min(1, (t - t0) / (RM ? 1 : 420)); setTear(q * q * (3 - 2 * q)); if (q < 1) requestAnimationFrame(run); else finish(); })(t0); };
+    pack.addEventListener('pointerdown', e => { if (finished) return; x0 = e.clientX; dir = 0; pack.setPointerCapture?.(e.pointerId); pack.classList.add('drag'); });
+    pack.addEventListener('pointermove', e => {
+      if (x0 === null || finished) return;
+      const dx = e.clientX - x0; if (!dir && Math.abs(dx) > 6) dir = Math.sign(dx);
+      if (!dir) return;
+      const nk = Math.max(k, (dx * dir) / (pack.offsetWidth * .85));
+      if (Math.floor(nk * 8) > Math.floor(k * 8)) buzz(6);
+      k = nk; setTear(k); if (k >= 1) finish();
+    });
+    const up = () => { if (x0 === null || finished) return; pack.classList.remove('drag'); const moved = dir !== 0; x0 = null; if (k > .55 || !moved) { if (moved) { const s0 = k, t0 = performance.now(); (function run(t) { const q = Math.min(1, (t - t0) / 180); setTear(s0 + (1 - s0) * q); if (q < 1) requestAnimationFrame(run); else finish(); })(t0); } else auto(); } else { k = 0; setTear(0); } };
+    pack.addEventListener('pointerup', up); pack.addEventListener('pointercancel', up);
+    act.onclick = auto;
+  });
+  await torn;
+  phase = 'opening'; buzz([18, 40, 26]); hint.textContent = ''; act.hidden = true; $('#rvhd').classList.add('out');
+  const best = cards.reduce((m, c) => ORDR.indexOf(c.rar) > ORDR.indexOf(m.rar) ? c : m, cards[0]);
+  ov.style.setProperty('--rc', RC[best.rar]);
+  ov.classList.add('torn');                                    // strip flies, rays + flash burst from the opening
+  await wait(240); ov.classList.add('rise');                  // cards rise out of the top of the pack
+  await wait(640); ov.classList.add('drop');                  // the pack falls away below
+  await wait(420); ov.classList.add('fan'); pack.remove();    // the deck grows and fans out
+  await wait(560); ov.classList.remove('fan'); ov.classList.add('deck');
+  await wait(300);
+  phase = 'deck';
+
+  /* ---- phase 2: the deck — tap to flip, swipe to send it away ---- */
+  const place = () => els.forEach((el, i) => {
+    const k = i - cur; if (k < 0) { el.classList.remove('top'); el.style.pointerEvents = 'none'; return; }
+    el.style.zIndex = String(N - k);
+    el.style.transform = `translate3d(0,${k * 12}px,0) scale(${1 - k * .05})`;
+    el.style.opacity = k > 3 ? 0 : 1;
+    el.classList.toggle('top', k === 0);
+  });
+  const pip = () => pips.forEach((p, i) => p.className = i < cur ? 'done' : i === cur ? 'on' : '');
+  const say = () => {
+    const el = els[cur], open = el.classList.contains('open');
+    hint.textContent = open ? (cur < N - 1 ? 'Swipe it away for the next card' : 'Swipe it away for your results') : `Card ${cur + 1} of ${N} · tap to flip`;
+    act.hidden = false; act.textContent = open ? (cur < N - 1 ? 'Next card' : 'See results') : 'Flip';
+  };
+  place(); pip(); say();
+  const flip = async el => {
+    if (busy || el.classList.contains('open')) return; busy = true;
+    const i = +el.dataset.i, c = cards[i], oc = outcome[i], big = c.rar === 'gold' || c.rar === 'ice';
+    ov.style.setProperty('--rc', RC[c.rar]);
+    if (c.rar !== 'base') { el.classList.add('charge', 'ch-' + c.rar); ov.classList.add('charging'); buzz(big ? [10, 30, 10, 30, 10] : 10); await wait(big ? 900 : 420); }
+    el.classList.remove('charge'); ov.classList.remove('charging');
+    el.classList.add('open'); buzz(c.rar === 'base' ? 10 : [24, 30, 40]);
+    await wait(320);
+    if (c.rar !== 'base') { ov.classList.add('lit', 'lit-' + c.rar); confetti(el, c.rar); if (c.rar === 'ice') { ov.classList.add('flash'); setTimeout(() => ov.classList.remove('flash'), 500); } }
+    $('#rvres').innerHTML = `<span class="rv-r r-${c.rar}">${what(c)}</span><b>${esc(c.name)}${c.type === 'perf' ? ` <small>Wk ${esc(c.week)} ${esc(c.ha)} ${esc(c.opp)} · ${esc(c.fp)} pts</small>` : ''}</b>${outTxt(oc)}`;
+    $('#rvres').classList.add('in');
+    setTimeout(() => { $('.rv-back', el).style.visibility = 'hidden'; }, RM ? 0 : 420);
+    busy = false; say();
+  };
+  const fling = async (el, dir = 1, vy = 0) => {
+    if (busy) return; busy = true;
+    ov.classList.remove('lit', 'lit-chrome', 'lit-gold', 'lit-ice'); $('#rvres').classList.remove('in');
+    el.style.transition = 'transform .38s cubic-bezier(.3,.6,.2,1), opacity .38s';
+    el.style.transform = `translate3d(${dir * innerWidth * 1.15}px,${vy * 120}px,0) rotate(${dir * 28}deg)`; el.style.opacity = 0;
+    buzz(6);
+    await wait(260); cur++; pip();
+    if (cur >= N) { busy = false; summary(); return; }
+    place(); busy = false; say();
+  };
+  // drag the top card: follows the finger; flick or pull far enough to send it; otherwise it springs back
+  let drag = null;
+  deck.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.rv-card.top'); if (!el || busy || phase !== 'deck') return;
+    drag = { el, x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0, vx: 0, lx: e.clientX, lt: performance.now() };
+    el.setPointerCapture?.(e.pointerId); el.style.transition = 'none';
+  });
+  deck.addEventListener('pointermove', e => {
+    if (!drag) return; const d = drag, now = performance.now();
+    d.dx = e.clientX - d.x; d.dy = e.clientY - d.y; d.vx = (e.clientX - d.lx) / Math.max(1, now - d.lt); d.lx = e.clientX; d.lt = now;
+    const open = d.el.classList.contains('open'), damp = open ? 1 : .35;
+    d.el.style.transform = `translate3d(${d.dx * damp}px,${d.dy * .25 * damp}px,0) rotate(${d.dx * damp / 16}deg)`;
+  });
+  const release = () => {
+    if (!drag) return; const d = drag; drag = null;
+    const open = d.el.classList.contains('open'), far = Math.abs(d.dx) > W * .3 || Math.abs(d.vx) > .55, tap = Math.abs(d.dx) < 8 && Math.abs(d.dy) < 8;
+    d.el.style.transition = 'transform .5s cubic-bezier(.2,1.5,.4,1)';
+    if (tap) { place(); open ? fling(d.el, 1) : flip(d.el); return; }
+    if (open && far) { fling(d.el, Math.sign(d.dx || 1), d.dy / 200); return; }
+    place(); if (!open && far) flip(d.el);
+  };
+  deck.addEventListener('pointerup', release); deck.addEventListener('pointercancel', release);
+  act.onclick = () => { if (phase !== 'deck' || busy) return; const el = els[cur]; el.style.transition = ''; el.classList.contains('open') ? fling(el, 1) : flip(el); };
+  ov.onkeydown = e => { if (phase === 'deck' && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight')) { e.preventDefault(); act.click(); } };
+
+  /* ---- phase 3: summary with animated collection progress ---- */
+  let paid = false;
+  const finish = () => { ov.hidden = true; ov.innerHTML = ''; ov.className = 'ov'; document.documentElement.classList.remove('rv-lock'); route(true); fillXP(S.cards).then(() => checkAch()); };
+  function summary() {
+    if (phase === 'sum') return; phase = 'sum';
+    if (dupeCoins && !paid) { paid = true; earn(dupeCoins, `Duplicates from ${label}`); }
+    const after = progRows();
     const nNew = outcome.filter(o => o.kind === 'new').length, nUp = outcome.filter(o => o.kind === 'up').length;
-    $('#rvh').textContent = 'Pack complete';
-    $('#stage').outerHTML = `<div class="summary">${cards.map((c, i) => `<div class="sm-c" style="--i:${i}">${front(c, i)}<div class="res res-${outcome[i].kind}">${resLabel(outcome[i])}</div></div>`).join('')}</div>`;
-    $('#pulled').textContent = [nNew && `${nNew} new`, nUp && `${nUp} upgraded`, dupeCoins && `duplicates paid ${fmtC(dupeCoins)} coins`].filter(Boolean).join(' · ');
-    $('.rcount', ov).remove(); $('#revall').hidden = true; $('#done').hidden = false;
-    if (cards.some(c => c.type === 'perf')) $('#pulled').insertAdjacentHTML('beforeend', '<small class="rtip">Stack your performance card onto a player card from its card details.</small>');
-  };
-  const advance = () => {
-    if (busy) return;
-    const el = flips[cur];
-    if (!el.classList.contains('open')) { flip(el); return; }
-    busy = true; el.classList.add('gone');
-    setTimeout(() => { busy = false; cur++; if (cur >= N) summary(); else { $('#rcur').textContent = cur + 1; $('#rhint').textContent = 'Tap to flip'; $('#pulled').innerHTML = ''; flips[cur].focus({ preventScroll: true }); } }, RM ? 0 : 380);
-  };
-  $('#stage').addEventListener('click', advance);
-  $('#stage').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); advance(); } });
-  $('#revall').onclick = () => { flips.forEach(el => el.classList.add('open')); summary(); };
-  $('#done').onclick = () => { ov.hidden = true; ov.innerHTML = ''; if (dupeCoins) earn(dupeCoins, `Duplicates from ${PK.name}`); route(true); fillXP(S.cards).then(() => checkAch()); };
+    const again = kind !== 'daily' && (kind === 'std' && S.bonus || coins() >= PK.cost);
+    ov.classList.remove('lit', 'charging', 'deck', 'torn', 'rise', 'drop'); ov.classList.add('sum');
+    pips.forEach(p => p.className = 'done');
+    $('#rvskip').hidden = true; $('#rvhd').remove(); $('#rvst').remove(); $('#rvres').remove(); $('.rv-foot', ov).remove();
+    ov.insertAdjacentHTML('beforeend', `<div class="rv-sum"><h2>Pack complete</h2>
+      <div class="rv-chips">${nNew ? `<span>${nNew} new</span>` : ''}${nUp ? `<span>${nUp} upgraded</span>` : ''}${dupeCoins ? `<span class="c">${coinSVG}+${fmtC(dupeCoins)} from duplicates</span>` : ''}</div>
+      <div class="rv-grid">${cards.map((c, i) => `<div class="rv-g" style="--i:${i}">${front(c, i)}${outTxt(outcome[i])}</div>`).join('')}</div>
+      <div class="rv-prog"><h3>Collection progress</h3>${after.map((r, i) => { const b = progBefore[i]; const tot = r.total || Math.max(r.have, 1); return `<div class="rv-pr"><div><b>${esc(r.label)}</b><span>${r.txt ? esc(r.txt) : r.total ? `${r.have} / ${r.total}` : r.have}${r.have > b.have && r.k !== 'card' ? ` <em>+${r.have - b.have}</em>` : r.k === 'card' && r.have > b.have ? ' <em>up</em>' : ''}</span></div><i class="bar"><i class="was" style="width:${(b.have / tot * 100).toFixed(1)}%"></i><i class="now" style="--w:${(r.have / tot * 100).toFixed(1)}%"></i></i></div>`; }).join('')}</div>
+      ${nPerf ? '<p class="rv-tip">Stack performance cards onto player cards from a card’s details for bonus XP and coins.</p>' : ''}
+      <div class="rv-btns">${again ? `<button class="btn" id="rvagain">${coinSVG}Open another${kind === 'std' && S.bonus ? '' : ` · ${fmtC(PK.cost)}`}</button>` : ''}<button class="btn ${again ? 'ghost' : ''}" id="rvdone">Done</button></div></div>`);
+    $('#rvdone').onclick = finish;
+    const ag = $('#rvagain'); if (ag) ag.onclick = () => { finish(); setTimeout(() => openPack(kind, arg), 60); };
+    requestAnimationFrame(() => ov.classList.add('sum-in'));
+  }
+  $('#rvskip').onclick = () => { if (phase === 'pack' || phase === 'opening') return; summary(); };
 }
 
 /* ---------- confetti ---------- */
