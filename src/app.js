@@ -52,8 +52,9 @@ function cardXP(c, log) {
   const rows = [
     ...done.filter(g => new Date(g.date).getTime() >= at).map(g => ({ g, kind: 'Earned', fp: HM.gameFP(log, g) }))
   ];
-  const xp = Math.max(0, HM.r1(rows.reduce((a, r) => a + r.fp, 0) * mult));
-  return { xp, rows, mult, ...levelOf(xp) };
+  const st = typeof stackRows === 'function' ? stackRows(c) : [];
+  const xp = Math.max(0, HM.r1(rows.reduce((a, r) => a + r.fp, 0) * mult + st.reduce((a, r) => a + r.xp, 0)));
+  return { xp, rows, st, mult, ...levelOf(xp) };
 }
 
 /* ---------- small renderers ---------- */
@@ -83,7 +84,7 @@ function cardHTML(c, x) {
    ${x ? `<div class="medal"><div><small>LV</small><b>${x.lv}</b></div></div>` : ''}
    <div class="foot"><div class="fn">${esc(c.name)}</div>${x ? `<div class="lv"><span>${tierOf(x.lv)}</span><span class="n">${x.next ? `${x.xp} / ${x.next} XP` : `${x.xp} XP`}</span></div><div class="xp"><i style="width:${pct.toFixed(1)}%"></i></div>` : `<div class="lv"><span>${r.name}</span><span>×${r.mult} XP</span></div>`}</div>
    <div class="holo"></div><div class="spark"></div><div class="glare"></div>
-  </div><span class="rt">${r.name}</span></div>`;
+  </div><span class="rt">${r.name}</span>${(c.stack || []).length ? `<span class="stk" title="${c.stack.length} stacked performance${c.stack.length > 1 ? 's' : ''}">${c.stack.map(u => { const p = (S.perfs || []).find(z => z.uid === u); return `<i style="background:${p ? TIER[p.tier].c1 : '#555'}"></i>`; }).join('')}</span>` : ''}</div>`;
 }
 const lockHTML = p => `<div class="card lock"><div class="in"><div><b>${esc(p.name)}</b><br>${esc(p.pos)} · ${esc(p.team)}</div></div></div>`;
 const sk = (n = 3) => `<div class="wrap band"><div class="grid3">${'<div class="sk"></div>'.repeat(n)}</div></div>`;
@@ -285,6 +286,7 @@ function openEdit() {
     DRAFT.name = $('#fName').value.trim().slice(0, 24);
     DRAFT.handle = $('#fHandle').value.trim().replace(/^@/, '').replace(/[^a-z0-9_.]/gi, '').slice(0, 20);
     DRAFT.fav = $('#fFav').value;
+    if (DRAFT.fav && DRAFT.fav !== (S.profile && S.profile.fav)) DRAFT.favAt = new Date().toISOString();
     const old = S.profile; S.profile = { ...DRAFT };
     if (!save()) { S.profile = old; applyAccent(); toast('Couldn’t save — try a smaller banner image.'); return; }
     DRAFT = null; $('#modal').hidden = true; updMe(); toast('Profile saved'); route(true);
@@ -566,6 +568,7 @@ function settle(force) {
   if (!force && Date.now() - SETTLED_AT < 60000) return Promise.resolve();
   SETTLING = (async () => {
     S.paid ||= {}; S.draftPaid ||= {}; S.perfect ||= {};
+    await settleCards().catch(() => {});
     const wks = new Set([...Object.entries(S.picks || {}).filter(([id]) => !S.paid[id]).map(([, p]) => p.wk),
       ...Object.entries(S.drafts || {}).filter(([k, v]) => !S.draftPaid[k] && v.some(Boolean)).map(([k]) => k)]);
     for (const wk of wks) {
@@ -640,7 +643,15 @@ async function play() {
    <div>
     <div class="panel"><div class="head"><h3>${esc(label)} draft</h3><span class="n"><b>${HM.r1(Object.values(dsc).reduce((a, b) => a + b, 0))}</b> pts</span></div>
      ${slotsHTML(wk, now, dsc)}<p class="muted" style="font-size:14px">Pays ${COIN.draftPerPt} coins per point when the week ends.</p><a class="btn ghost" href="#draft" style="width:100%">${L.some(Boolean) ? 'Manage lineup' : 'Draft five cards'}</a></div>
-    <div class="panel" style="margin-top:20px"><div class="head"><h3>Coin history</h3><a class="more" href="#packs">Store</a></div>
+    <div class="panel" style="margin-top:20px"><div class="head"><h3>Game-day earnings</h3><span class="muted">per game</span></div>
+    <p class="muted" style="margin-top:-6px">Every card you own pays when its player's game goes final, multiplied by rarity and stacked performances.</p>
+    <table class="mini"><tbody>
+     <tr><td class="l">Plays in the game</td><td class="n">${EARN.played}</td></tr><tr><td class="l">Rushing or receiving TD</td><td class="n">${EARN.td}</td></tr><tr><td class="l">TD pass</td><td class="n">${EARN.passTD}</td></tr>
+     <tr><td class="l">Each catch</td><td class="n">${EARN.rec}</td></tr><tr><td class="l">100+ rush/rec or 300+ pass yds</td><td class="n">${EARN.big}</td></tr>
+     <tr><td class="l">Sack · INT · pick-six · tackle</td><td class="n">${EARN.sack} · ${EARN.defInt} · +${EARN.pick6} · ${EARN.tackle}</td></tr><tr><td class="l">His team wins</td><td class="n">${EARN.win}</td></tr>
+     <tr><td class="l">Your favorite team wins${S.profile && S.profile.fav ? ` (${esc(T(S.profile.fav).abbr)})` : ''}</td><td class="n">${EARN.favWin}</td></tr></tbody></table>
+    ${S.profile && S.profile.fav ? '' : '<a class="btn ghost" href="#profile" style="width:100%;margin-top:12px">Pick a favorite team</a>'}</div>
+   <div class="panel" style="margin-top:20px"><div class="head"><h3>Coin history</h3><a class="more" href="#packs">Store</a></div>
      ${(S.ledger || []).length ? `<table class="mini"><tbody>${S.ledger.slice(0, 12).map(l => `<tr><td class="l">${esc(l.why)}</td><td class="${l.amt > 0 ? 'w' : l.amt < 0 ? 'lo' : 'muted'} n">${l.amt > 0 ? '+' : ''}${l.amt ? fmtC(l.amt) : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nothing yet.</p>'}</div>
    </div>
   </div></section>`;
@@ -726,6 +737,88 @@ function perfCardHTML(p, opts = {}) {
    <div class="pscore">${logo(p.oppId, 'pl')}<span>${esc(p.ha)} ${esc(T(p.oppId).abbr || p.opp)} · <b class="${p.res === 'W' ? 'w' : p.res === 'L' ? 'lo' : ''}">${esc(p.res)}</b> ${esc(p.score)}</span></div>
    <div class="pfoot"><span>${esc(T(p.teamId).abbr)} ${esc(SEASON)} · WK ${esc(p.week)}</span><span>${opts.pulled ? esc(opts.pulled) : esc(new Date(p.date).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span></div>
   </div><span class="pglare"></span></div>`;
+}
+
+
+/* ---------- stacking: performance cards boost player cards ---------- */
+const STACK_MAX = 3;
+const STACK = { common: { xp: .5, boost: .05 }, uncommon: { xp: .75, boost: .1 }, rare: { xp: 1, boost: .15 }, epic: { xp: 1.5, boost: .25 }, legendary: { xp: 2, boost: .4 } };
+const stackedOn = puid => S.cards.find(c => (c.stack || []).includes(puid));
+function stackRows(c) {
+  return (c.stack || []).map(u => (S.perfs || []).find(p => p.uid === u)).filter(Boolean).map(p => {
+    const match = p.pid === c.pid;
+    return { p, match, xp: HM.r1(Math.max(0, p.fp) * STACK[p.tier].xp * (match ? 2 : 1)), boost: STACK[p.tier].boost * (match ? 2 : 1) };
+  });
+}
+const stackBoost = c => Math.min(1, stackRows(c).reduce((a, r) => a + r.boost, 0));
+
+/* ---------- game-day earnings: real events pay coins ---------- */
+const EARN = { played: 5, passTD: 15, td: 25, rec: 3, big: 30, sack: 15, defInt: 25, pick6: 25, tackle: 1, win: 10, favWin: 50, favLoss: 10 };
+function gameEarnings(log, g) {
+  const s = g.s, items = [];
+  const add = (n, per, label) => { if (n > 0) items.push([label, n * per]); };
+  add(1, EARN.played, 'Played');
+  if (log.isDef) {
+    add(s.sacks, EARN.sack, `${s.sacks} sack${s.sacks === 1 ? '' : 's'}`);
+    add(s.interceptions, EARN.defInt, `${s.interceptions} INT`);
+    add(s.interceptionTouchdowns, EARN.pick6, 'Pick-six');
+    add(s.totalTackles, EARN.tackle, `${s.totalTackles} tackles`);
+  } else {
+    add(s.passingTouchdowns, EARN.passTD, `${s.passingTouchdowns} TD pass${s.passingTouchdowns === 1 ? '' : 'es'}`);
+    const td = (s.rushingTouchdowns || 0) + (s.receivingTouchdowns || 0);
+    add(td, EARN.td, `${td} TD`);
+    add(s.receptions, EARN.rec, `${s.receptions} catch${s.receptions === 1 ? '' : 'es'}`);
+    if ((s.rushingYards || 0) >= 100) items.push(['100+ rush yds', EARN.big]);
+    if ((s.receivingYards || 0) >= 100) items.push(['100+ rec yds', EARN.big]);
+    if ((s.passingYards || 0) >= 300) items.push(['300+ pass yds', EARN.big]);
+  }
+  if (g.res === 'W') items.push(['Team win', EARN.win]);
+  return items;
+}
+function cardEarn(c, log, g) {
+  const items = gameEarnings(log, g), base = items.reduce((a, i) => a + i[1], 0);
+  const mult = RAR[c.rar].mult * (1 + stackBoost(c));
+  return { items, base, mult, total: Math.round(base * mult) };
+}
+async function settleCards() {
+  S.earnPaid ||= {};
+  const ids = [...new Set(S.cards.map(c => c.pid))], logs = {};
+  await pmap(ids, 6, async id => { logs[id] = await HM.gamelog(id); });
+  for (const c of S.cards) {
+    const L = logs[c.pid]; if (!L) continue;
+    const at = new Date(c.at).getTime();
+    for (const g of L.games.filter(g => g.res && new Date(g.date).getTime() >= at)) {
+      const k = c.uid + ':' + g.eid; if (S.earnPaid[k]) continue;
+      const e = cardEarn(c, L, g);
+      S.earnPaid[k] = e.total;
+      (c.earned ||= 0); c.earned += e.total;
+      earn(e.total, `${c.last || c.name} Wk ${g.week} ${g.at === '@' ? '@' : 'vs'} ${g.opp}: ${e.items.filter(i => i[0] !== 'Played').map(i => i[0]).join(', ') || 'played'}`, true);
+    }
+  }
+  // favourite team: only games after you picked them
+  const P = S.profile;
+  if (P && P.fav && P.favAt) {
+    S.favPaid ||= {};
+    const tm = await HM.team(P.fav).catch(() => null);
+    (tm ? tm.games : []).filter(g => g.done && new Date(g.date).getTime() >= new Date(P.favAt).getTime() && !S.favPaid[g.id]).forEach(g => {
+      S.favPaid[g.id] = true;
+      const me = g.home.id === P.fav ? g.home : g.away, op = g.home.id === P.fav ? g.away : g.home;
+      if (me.win) earn(EARN.favWin, `${T(P.fav).abbr} beat ${op.abbr} ${me.score}-${op.score}`, true);
+      else earn(EARN.favLoss, `${T(P.fav).abbr} played ${op.abbr} (loyalty)`, true);
+    });
+  }
+  save();
+}
+function stackPicker(uid) {
+  const c = S.cards.find(x => x.uid === uid); if (!c) return;
+  if ((c.stack || []).length >= STACK_MAX) { toast(`This card already holds ${STACK_MAX} performances.`); return; }
+  const free = (S.perfs || []).filter(p => !stackedOn(p.uid)).sort((a, b) => (b.pid === c.pid) - (a.pid === c.pid) || b.fp - a.fp);
+  const m = $('#modal');
+  m.innerHTML = `<div class="mbox" style="grid-template-columns:minmax(0,1fr)" role="dialog" aria-modal="true" aria-label="Stack a performance"><button class="x" data-close aria-label="Close">×</button>
+   <div><h2>Stack on ${esc(c.name)}</h2><p class="sub">Stacking is permanent. A performance by ${esc(c.first || c.name.split(' ')[0])} himself counts double.</p>
+   ${free.length ? `<div class="cards pcards" style="margin-top:14px">${free.map(p => { const match = p.pid === c.pid; return `<div class="spick" data-stackpick="${esc(p.uid)}" data-on="${esc(uid)}">${match ? '<span class="match">Same player ×2</span>' : ''}${perfCardHTML(p, { pulled: `+${HM.r1(Math.max(0, p.fp) * STACK[p.tier].xp * (match ? 2 : 1))} XP` })}<div class="pg">+${Math.round(STACK[p.tier].boost * (match ? 2 : 1) * 100)}% coins</div></div>`; }).join('')}</div>`
+     : '<div class="empty"><p style="margin-top:0">No free performance cards.</p><a class="btn" href="#packs">Get Performance packs</a></div>'}</div></div>`;
+  m.hidden = false;
 }
 
 /* ---------- views ---------- */
@@ -1117,7 +1210,7 @@ async function perfCollection() {
   const cnt = Object.fromEntries(TIERS.map(t => [t.k, L.filter(p => p.tier === t.k).length]));
   return `<section class="turf band"><div class="wrap"><div class="weekhead"><div><h1>Performances</h1><p class="sub">Real games, frozen on a card. ${L.length} owned · ${TIERS.filter(t => cnt[t.k]).map(t => `${cnt[t.k]} ${t.name}`).join(' · ') || 'none yet'}</p></div><a class="btn" href="#packs">Store</a></div>
    <div class="chips"><a class="chip" href="#collection" aria-pressed="false">Players ${S.cards.length}</a><a class="chip" href="#collection-perf" aria-pressed="true">Performances ${L.length}</a></div></div></section>
-  <section class="band"><div class="wrap">${L.length ? `<div class="cards pcards">${L.map(p => perfCardHTML(p, { pulled: new Date(p.got).toLocaleDateString([], { month: 'short', day: 'numeric' }) })).join('')}</div>` : `<div class="empty"><p style="margin-top:0;font-size:18px">No performances yet.</p><p>Performance cards come from packs: a 25% shot in the daily pack, slot 3 of Standard and Elite packs, or a full Performance pack.</p><a class="btn" href="#packs">Store</a></div>`}</div></section>`;
+  <section class="band"><div class="wrap">${L.length ? `<div class="cards pcards">${L.map(p => perfCardHTML(p, { pulled: stackedOn(p.uid) ? `On ${(stackedOn(p.uid).last || stackedOn(p.uid).name).toUpperCase()}` : new Date(p.got).toLocaleDateString([], { month: 'short', day: 'numeric' }) })).join('')}</div>` : `<div class="empty"><p style="margin-top:0;font-size:18px">No performances yet.</p><p>Performance cards come from packs: a 25% shot in the daily pack, slot 3 of Standard and Elite packs, or a full Performance pack.</p><a class="btn" href="#packs">Store</a></div>`}</div></section>`;
 }
 async function packs() {
   const pool = await getPool();
@@ -1168,13 +1261,21 @@ async function showCard(uid) {
   const c = S.cards.find(x => x.uid === uid); if (!c) return;
   const log = await HM.gamelog(c.pid).catch(() => null);
   const x = cardXP(c, log);
+  const egames = log ? log.games.filter(g => g.res && new Date(g.date).getTime() >= new Date(c.at).getTime()).map(g => ({ g, e: cardEarn(c, log, g) })) : [];
+  const boost = stackBoost(c);
   const m = $('#modal');
   m.innerHTML = `<div class="mbox" role="dialog" aria-modal="true" aria-label="${esc(c.name)} card"><button class="x" data-close aria-label="Close">×</button>
    <div>${cardHTML(c, x)}</div>
    <div><h2>${esc(c.name)}</h2><p class="sub">${esc(RAR[c.rar].name)} · ×${x.mult} XP · pulled ${esc(new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }))}</p>
    <p style="font-size:18px"><b>Lv ${x.lv} · ${tierOf(x.lv)}</b> — ${x.xp} XP${x.next ? `, ${HM.r1(x.next - x.xp)} to Lv ${x.lv + 1}` : ', max level'}</p>
    <p class="muted" style="font-size:14px;margin:-6px 0 0">Drag or hover the card to tilt it.</p><h3 style="margin-top:18px">XP ledger</h3>
-   ${x.rows.length ? `<table class="ledger"><thead><tr><th class="l">Game</th><th class="l">Type</th><th>PTS</th><th>XP</th></tr></thead><tbody>${x.rows.map(r => `<tr><td class="l">Wk ${esc(r.g.week)} ${r.g.at === '@' ? '@' : 'vs'} ${esc(r.g.opp)} <span class="muted">${esc(r.g.res)} ${esc(r.g.score)}</span></td><td class="l">${r.kind}</td><td>${r.fp}</td><td><b>${HM.r1(r.fp * x.mult)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No finished games yet. XP lands when his next game goes final.</p>'}
+   ${x.rows.length || x.st.length ? `<table class="ledger"><thead><tr><th class="l">Game</th><th class="l">Type</th><th>PTS</th><th>XP</th></tr></thead><tbody>${x.rows.map(r => `<tr><td class="l">Wk ${esc(r.g.week)} ${r.g.at === '@' ? '@' : 'vs'} ${esc(r.g.opp)} <span class="muted">${esc(r.g.res)} ${esc(r.g.score)}</span></td><td class="l">${r.kind}</td><td>${r.fp}</td><td><b>${HM.r1(r.fp * x.mult)}</b></td></tr>`).join('')}${x.st.map(r => `<tr><td class="l">${esc(r.p.name)} Wk ${esc(r.p.week)} <span class="muted">${esc(TIER[r.p.tier].name)}</span></td><td class="l">Stacked${r.match ? ' ×2' : ''}</td><td>${r.p.fp}</td><td><b>${r.xp}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No finished games yet. XP lands when his next game goes final.</p>'}
+   <h3 style="margin-top:22px">Stacked performances <span class="muted n" style="font-size:16px">${x.st.length}/${STACK_MAX}</span></h3>
+   ${x.st.length ? `<div class="stackrow">${x.st.map(r => `<a class="schip" href="#perf-${esc(r.p.pid)}-${esc(r.p.eid)}" style="--t1:${TIER[r.p.tier].c1};--tg:${TIER[r.p.tier].glow}"><em>${esc(TIER[r.p.tier].name)}${r.match ? ' · ×2' : ''}</em><b>${esc(r.p.last || r.p.name)} Wk ${esc(r.p.week)}</b><span>${r.p.fp} pts</span><small>+${r.xp} XP · +${Math.round(r.boost * 100)}% coins</small></a>`).join('')}</div>` : '<p class="muted">Stack performance cards here for bonus XP and a coin boost on every game this card plays. Same-player performances count double.</p>'}
+   ${x.st.length < STACK_MAX ? `<button class="btn ghost" data-stack="${esc(c.uid)}">Stack a performance</button>` : ''}
+   <h3 style="margin-top:22px">Coins earned <span class="n" style="font-size:16px;color:#ffc93c">${coinSVG} ${fmtC(c.earned || 0)}</span></h3>
+   <p class="muted" style="margin-top:0">Every game he plays after you pulled him pays out. Current multiplier ×${HM.r1(RAR[c.rar].mult * (1 + boost))} (${esc(RAR[c.rar].name)}${boost ? ` + ${Math.round(boost * 100)}% stack boost` : ''}), applied to games from now on.</p>
+   ${egames.length ? `<table class="ledger"><tbody>${egames.slice().reverse().map(({ g, e }) => { const paid = S.earnPaid && S.earnPaid[c.uid + ':' + g.eid]; const amt = typeof paid === 'number' ? paid : e.total; return `<tr><td class="l">Wk ${esc(g.week)} ${g.at === '@' ? '@' : 'vs'} ${esc(g.opp)}<br><span class="muted">${esc(e.items.map(i => i[0]).join(' · '))}</span></td><td class="n"><b style="color:#ffc93c">+${amt}</b>${paid == null ? '<br><span class="muted" style="font-size:12px">pending</span>' : ''}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">No games since you pulled him yet. Coins land when his next game goes final.</p>'}
    <p style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-shareimg="${esc(c.uid)}">Share image</button><button class="btn ghost" data-pin="${esc(c.uid)}">${(prof().pins || []).includes(c.uid) ? 'Unpin from profile' : 'Pin to profile'}</button><a class="btn ghost" href="#player-${esc(c.pid)}">Player page</a></p></div></div>`;
   m.hidden = false;
 }
@@ -1234,7 +1335,7 @@ async function openPackInner(kind, PK) {
   ov.hidden = false;
   const rip = $('.rip', ov);
   await new Promise(res => { const go = () => { rip.removeEventListener('click', go); res(); }; rip.addEventListener('click', go); rip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); }); rip.focus(); });
-  rip.classList.add('torn'); $('.hint', ov).style.opacity = 0;
+  rip.classList.add('torn'); buzz(30); $('.hint', ov).style.opacity = 0;
   await wait(950);
   const order = ['base', 'chrome', 'gold', 'ice'];
   const best = cards.reduce((m, c) => order.indexOf(c.rar) > order.indexOf(m.rar) ? c : m, cards[0]);
@@ -1244,7 +1345,7 @@ async function openPackInner(kind, PK) {
   let flipped = 0;
   const flip = el => {
     if (el.classList.contains('open')) return;
-    const c = cards[+el.dataset.i], oc = outcome[+el.dataset.i]; el.classList.add('open'); flipped++;
+    const c = cards[+el.dataset.i], oc = outcome[+el.dataset.i]; el.classList.add('open'); flipped++; buzz(c.rar === 'base' ? 8 : [20, 40, 30]);
     const lab = document.createElement('div'); lab.className = 'res res-' + oc.kind;
     lab.innerHTML = oc.kind === 'new' ? 'New card' : oc.kind === 'up' ? `Upgraded from ${esc(RAR[oc.from].name)}` : `Duplicate · ${coinSVG}+${oc.coins}`;
     setTimeout(() => el.appendChild(lab), RM ? 0 : 500);
@@ -1318,17 +1419,17 @@ async function route(quiet) {
   const name = (h.split('-')[0] || 'home');
   $$('.tabs a, .dock a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (TAB[name] ?? '')));
   const fresh = h !== lastHash; lastHash = h;
-  if (!quiet) { view.innerHTML = sk(); if (fresh) scrollTo(0, 0); prog(1); }
+  let skT = null;
+  if (!quiet) { skT = setTimeout(() => { if (my === seq) view.innerHTML = sk(); }, 140); prog(1); }
   LIVE = false;
   try {
     if (!TEAM_LIST.length) { TEAM_LIST = await HM.teams(); TEAM_LIST.forEach(t => { TEAMS[t.id] = t; }); }
     const html = await fn(...args);
     if (my !== seq) return;
+    clearTimeout(skT);
     const y = scrollY;
-    view.innerHTML = html;
-    prog(0);
-    enhance(quiet);
-    if (quiet) scrollTo(0, y);
+    const swap = () => { view.innerHTML = html; if (!quiet && fresh) scrollTo(0, 0); prog(0); enhance(quiet); if (quiet) scrollTo(0, y); };
+    if (!quiet && fresh && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) await document.startViewTransition(swap).updateCallbackDone; else swap();
     document.title = (fn === home ? 'CLUTCH\u2019R — NFL stats & cards' : `${($('h1', view)?.textContent || 'CLUTCH\u2019R').trim()} — CLUTCH\u2019R`);
     if (fn === game) HM.summary(args[0]).then(drawWP).catch(() => {});
     if (fn === compare && args[1]) drawCompare(args[0], args[1]);
@@ -1337,6 +1438,7 @@ async function route(quiet) {
     const on = $('#wkchips [aria-pressed=true]'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
   } catch (e) {
     if (my !== seq) return;
+    clearTimeout(skT);
     prog(0);
     view.innerHTML = e instanceof HM.NotInPreview
       ? `<div class="wrap band"><div class="empty"><p style="font-size:18px;margin-top:0">This page loads live on the published site.</p><p>The preview carries real data for the current scores, the last four weeks of box scores, standings, leaders, all 32 teams and the top players.</p><a class="btn" href="#home">Back to home</a></div></div>`
@@ -1348,9 +1450,19 @@ function prog(on) {
   const b = $('#prog'); if (!b) return;
   if (on) { b.className = ''; void b.offsetWidth; b.className = 'run'; } else { b.className = 'done'; }
 }
+/* ---------- performance: animate only what's on screen ---------- */
+const IO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('inview', e.isIntersecting)), { rootMargin: '80px' }) : null;
+function watchCards(root) { (root.querySelectorAll ? root.querySelectorAll('.card, .pcard') : []).forEach(el => { if (!el.__io) { el.__io = 1; IO ? IO.observe(el) : el.classList.add('inview'); } }); }
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches && n.matches('.card, .pcard')) watchCards(n.parentNode || document); else watchCards(n); } }))).observe(document.body, { childList: true, subtree: true });
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 /* ---------- events ---------- */
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.classList.add('gone'); }, true);
-addEventListener('scroll', () => $('.top').classList.toggle('scrolled', scrollY > 8), { passive: true });
+let scT = null;
+addEventListener('scroll', () => {
+  $('.top').classList.toggle('scrolled', scrollY > 8);
+  document.documentElement.classList.add('scrolling');
+  clearTimeout(scT); scT = setTimeout(() => document.documentElement.classList.remove('scrolling'), 160);
+}, { passive: true });
 document.addEventListener('click', e => {
   const t = e.target;
   const open = t.closest('[data-open]'); if (open && !open.disabled) { e.preventDefault(); openPack(open.dataset.open || 'daily'); return; }
@@ -1371,6 +1483,10 @@ document.addEventListener('click', e => {
   const ps = t.closest('[data-pstat]'); if (ps) { PSTAT = ps.dataset.pstat; $$('[data-pstat]').forEach(b => b.setAttribute('aria-pressed', b === ps)); $$('[data-ps]').forEach(g => { g.hidden = g.dataset.ps !== PSTAT; }); return; }
   const shp = t.closest('[data-shareperf]'); if (shp) { const [a, b] = shp.dataset.shareperf.split('|'); perfRecap(a, b); return; }
   if (t.closest('[data-sclose]') || t.id === 'sv') { closeSearch(); return; }
+  const stb = t.closest('[data-stack]'); if (stb) { stackPicker(stb.dataset.stack); return; }
+  const spk = t.closest('[data-stackpick]');
+  if (spk) { const c = S.cards.find(x => x.uid === spk.dataset.on), p = (S.perfs || []).find(x => x.uid === spk.dataset.stackpick);
+    if (c && p && !stackedOn(p.uid) && (c.stack || []).length < STACK_MAX) { (c.stack ||= []).push(p.uid); save(); toast(`Stacked ${TIER[p.tier].name} ${p.name} Wk ${p.week} on ${c.last || c.name}`); fillXP(S.cards).then(() => checkAch()); showCard(c.uid); route(true); } return; }
   const si = t.closest('[data-shareimg]'); if (si) { const c = S.cards.find(x => x.uid === si.dataset.shareimg); if (c) { si.disabled = true; si.textContent = 'Building…'; shareImage(c); } return; }
   if (t.closest('[data-share]')) { shareProfile(); return; }
   const pin = t.closest('[data-pin]');
@@ -1420,6 +1536,7 @@ if (PREVIEW && window.SNAP.__meta) {
   b.textContent = `Preview with real ESPN data captured ${new Date(window.SNAP.__meta.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. The live site refreshes on its own.`;
 }
 applyAccent();
+try { if (!sessionStorage.getItem('clutchr.splash') && !matchMedia('(prefers-reduced-motion: reduce)').matches) { sessionStorage.setItem('clutchr.splash', '1'); const sp = document.createElement('div'); sp.className = 'splash'; sp.innerHTML = `<div class="sp-in"><span class="mark">${$('.mark').innerHTML}</span><b>CLUTCH<i>&rsquo;</i>R</b></div>`; document.body.appendChild(sp); setTimeout(() => sp.classList.add('out'), 1100); setTimeout(() => sp.remove(), 1700); } } catch (e) {}
 if (S.coins == null) { S.coins = 0; earn(COIN.welcome, 'Welcome bonus', true); }
 updMe();
 updPill();

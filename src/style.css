@@ -837,3 +837,83 @@ button.srow{width:100%;border:0;background:none;color:inherit;font:inherit;text-
  .deal.hasperf .flip{flex:none;width:64vw;scroll-snap-align:center}}
 .pin{gap:3.6cqi;padding-top:5.4cqi}.pbd{width:16.5cqi;height:16.5cqi}.pbds{min-height:17cqi}.pq{padding:4.4cqi 0}.pq b{font-size:11.5cqi}.pwho .avw{width:12.5cqi;height:12.5cqi}.pscore{font-size:4.6cqi}.pl{width:8cqi;height:8cqi}
 .brand .wm{letter-spacing:-.01em}.brand .wm i{font-style:normal;color:var(--acc)}
+
+/* ---------- stacking ---------- */
+.card .stk{position:absolute;z-index:7;left:5cqi;bottom:-1.6cqi;display:flex;gap:1.2cqi;background:#0b0b0e;padding:1cqi 1.6cqi;border-radius:99px;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+.card .stk i{width:3.4cqi;height:3.4cqi;border-radius:50%;box-shadow:0 0 1.6cqi currentColor}
+.stackrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 12px}
+.stackrow small{display:block;text-align:center;font-size:12px;color:#ffc93c;font-weight:700;margin-top:6px}
+.mini-p .pcard{animation:none}
+.spick{position:relative;cursor:pointer}
+.spick .match{position:absolute;z-index:8;top:-8px;left:50%;transform:translateX(-50%);background:#ffc93c;color:#111;font-weight:900;font-size:11px;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.spick .pg{color:#ffc93c;font-weight:800}
+.spick:hover .pcard{outline:2px solid var(--acc);outline-offset:3px}
+.schip{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:16px;text-decoration:none;background:linear-gradient(160deg,color-mix(in srgb,var(--t1) 45%,#111),#0b0b0e);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--t1) 80%,transparent),0 0 18px -6px var(--tg)}
+.schip em{font-style:normal;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--tg)}
+.schip b{font-weight:800;font-size:15px}.schip span{font-family:var(--disp);font-weight:900;font-size:22px}.schip small{color:#ffc93c;font-weight:700;font-size:12px;text-align:left;margin:0}
+@media(max-width:600px){.stackrow{grid-template-columns:minmax(0,1fr)}}
+
+/* ================= polish + performance pass ================= */
+html{-webkit-tap-highlight-color:transparent}
+::selection{background:color-mix(in srgb,var(--acc) 55%,transparent);color:#fff}
+/* paused unless on screen: keeps scrolling smooth with lots of cards */
+.card.idle:not(.inview),.pcard:not(.inview),.pcard:not(.inview)::before,.card:not(.inview) .sheen,.card.r-base:not(.inview)::after{animation-play-state:paused!important}
+.card .ph,.card .num,.card .cwm{will-change:transform}
+.card .halo{filter:none}
+.card.inview,.pcard.inview{will-change:transform}
+#view>section:nth-child(n+3){content-visibility:auto;contain-intrinsic-size:auto 700px}
+/* glow pulse on performance cards: opacity-only (no repaint) */
+.pcard,.pcard.idle{animation-name:none}
+.pcard.idle{animation:idle 8s ease-in-out infinite alternate}
+.pcard::after{content:"";position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;box-shadow:0 0 6cqi 1cqi color-mix(in srgb,var(--tg) 55%,transparent);opacity:.35;animation:pglow2 3s ease-in-out infinite;z-index:-1}
+.pcard:not(.inview)::after{animation-play-state:paused}
+@keyframes pglow2{50%{opacity:.9}}
+/* ambient depth: slow aurora + film grain behind everything */
+body::before{content:"";position:fixed;inset:-20vmax;z-index:-2;pointer-events:none;
+ background:radial-gradient(40vmax 30vmax at 20% 10%,color-mix(in srgb,var(--acc) 16%,transparent),transparent 70%),radial-gradient(36vmax 28vmax at 85% 30%,color-mix(in srgb,var(--acc) 9%,transparent),transparent 70%),radial-gradient(30vmax 24vmax at 50% 100%,rgba(255,201,60,.05),transparent 70%);
+ animation:aurora 26s ease-in-out infinite alternate}
+@keyframes aurora{to{transform:translate3d(4vmax,-3vmax,0) rotate(8deg)}}
+body::after{content:"";position:fixed;inset:0;z-index:100;pointer-events:none;opacity:.035;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+body{background:transparent}
+html{background:#000}
+.turf,.phead,.showcase{background-color:transparent}
+.turf{background:radial-gradient(60% 120% at 15% 0%,color-mix(in srgb,var(--acc) 22%,transparent),transparent 65%),radial-gradient(50% 90% at 100% 10%,color-mix(in srgb,var(--acc) 10%,transparent),transparent 60%),linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,.7))}
+/* premium surfaces: hairline gradient borders + inner highlight */
+.panel,.gt,.ptile,.perf,.sres,.mbox{border:1px solid transparent!important;background:linear-gradient(180deg,#111115,#0b0b0e) padding-box,linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 40%,rgba(255,255,255,.07)) border-box!important;box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 24px 48px -28px rgba(0,0,0,.9)}
+.ptile.k-elite{background:linear-gradient(160deg,rgba(255,201,60,.12),#0e0e11 55%) padding-box,linear-gradient(180deg,rgba(255,201,60,.5),rgba(255,201,60,.08)) border-box!important}
+.ptile.k-perf{background:linear-gradient(160deg,rgba(123,77,255,.14),#0e0e11 55%) padding-box,linear-gradient(180deg,rgba(123,77,255,.55),rgba(123,77,255,.08)) border-box!important}
+.gt{background:linear-gradient(180deg,rgba(22,22,28,.85),rgba(10,10,13,.85)) padding-box,linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.04)) border-box!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.gt.is-live{background:linear-gradient(180deg,rgba(40,12,12,.85),rgba(10,10,13,.85)) padding-box,linear-gradient(180deg,rgba(255,59,48,.8),rgba(255,59,48,.15)) border-box!important}
+/* interaction: everything responds */
+.btn{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 82%,#fff),var(--acc) 55%,color-mix(in srgb,var(--acc) 85%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 30px -12px color-mix(in srgb,var(--acc) 80%,transparent);transition:transform .18s cubic-bezier(.2,.9,.3,1.3),box-shadow .2s,filter .2s}
+.btn:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.08)}
+.btn:active:not(:disabled){transform:scale(.96)}
+.btn.ghost{background:rgba(255,255,255,.02)}
+.panel:hover,.perf:hover,.ptile:hover{box-shadow:0 1px 0 rgba(255,255,255,.07) inset,0 30px 60px -30px color-mix(in srgb,var(--acc) 30%,rgba(0,0,0,.9))}
+.chip,.pill,.day,.tabs a,.dock a,.slot,.pside,.srow{transition:transform .18s cubic-bezier(.2,.9,.3,1.3),background .2s,color .2s}
+.chip:active,.pill:active,.day:active{transform:scale(.95)}
+.top.scrolled{-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4)}
+h1{letter-spacing:-.035em}h2{letter-spacing:-.025em}
+h1,.pname,.sc-name{background:linear-gradient(180deg,#fff 55%,#c9c9d6);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* route transitions */
+::view-transition-old(root){animation:vtout .22s cubic-bezier(.4,0,1,1) both}
+::view-transition-new(root){animation:vtin .38s cubic-bezier(.2,.8,.2,1) both}
+@keyframes vtout{to{opacity:0;transform:translateY(-6px)}}
+@keyframes vtin{from{opacity:0;transform:translateY(12px)}}
+.top,.dock,.dsearch{view-transition-name:none}
+.top{view-transition-name:topbar}.dock{view-transition-name:dock}.dsearch{view-transition-name:dsearch}
+::view-transition-group(topbar),::view-transition-group(dock),::view-transition-group(dsearch){animation:none}
+/* splash */
+.splash{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--acc) 30%,#000),#000 65%);transition:opacity .55s ease,visibility .55s}
+.splash.out{opacity:0;visibility:hidden}
+.sp-in{display:flex;align-items:center;gap:14px;animation:spin2 .9s cubic-bezier(.2,1.3,.4,1) both}
+.sp-in .mark{width:64px;height:64px;animation:none}
+.sp-in .mark svg{width:38px;height:38px}
+.sp-in b{font-family:var(--disp);font-weight:900;font-size:44px;letter-spacing:-.03em;clip-path:inset(0 100% 0 0);animation:wipe .6s .35s cubic-bezier(.6,0,.2,1) forwards}
+.sp-in b i{font-style:normal;color:var(--acc)}
+@keyframes spin2{from{opacity:0;transform:scale(.7)}}
+@keyframes wipe{to{clip-path:inset(0 0 0 0)}}
+@media(prefers-reduced-motion:reduce){body::before{animation:none}}
+/* while scrolling, freeze decorative motion so frames stay smooth; it resumes the moment you stop */
+html.scrolling .card,html.scrolling .card *,html.scrolling .card::after,html.scrolling .pcard,html.scrolling .pcard::before,html.scrolling .pcard::after,html.scrolling .pcard *,html.scrolling .pack,html.scrolling .pack *,html.scrolling body::before{animation-play-state:paused!important}
