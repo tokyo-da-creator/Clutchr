@@ -1951,9 +1951,10 @@ function enhance(quiet) {
   if (quiet || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   $$('.hot .pts, .stat b, [data-count]', view).forEach(countUp);
   // cards deal in; separate from their CSS foil/idle animations so both run
-  $$('.cards, .rowcards', view).forEach(p => [...p.children].forEach((ch, i) => ch.animate(
-    [{ opacity: 0, translate: '0 46px', scale: '.9', rotate: '1 0 0 32deg' }, { opacity: 1, offset: .45 }, { opacity: 1, translate: '0 0', scale: '1', rotate: '1 0 0 0deg' }],
-    { duration: 760, delay: 90 + Math.min(i, 12) * 60, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })));
+  // cards deal in: transform/opacity only, first screenful only, short
+  $$('.cards, .rowcards, .featgrid', view).forEach(p => [...p.children].slice(0, 6).forEach((ch, i) => ch.animate(
+    [{ opacity: 0, transform: 'translate3d(0,24px,0) scale(.96)' }, { opacity: 1, transform: 'none' }],
+    { duration: 420, delay: 40 + i * 45, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' })));
 }
 
 /* ---------- router ---------- */

@@ -1403,3 +1403,62 @@ details.cs-row[open] summary>svg:last-child{transform:rotate(90deg)}
 .shacts i svg{width:24px;height:24px}
 .shacts span{font-size:12.5px;font-weight:700;color:#d8d4ea}
 .shacts button:active i{transform:scale(.9)}
+
+/* ================= speed pass for iPhone (WebKit): same look, cheap paint ================= */
+/* page: no full-screen fixed glow layer (it was repainted on every scroll frame) */
+body::before,body::after{display:none!important}
+html{background:#000}
+body{background:radial-gradient(120% 60% at 50% -10%,color-mix(in srgb,var(--acc) 22%,#000),#000 60%) no-repeat,#000}
+/* cards: rounded corners via border-radius + overflow (cheap) instead of clip-path */
+.card .fr{clip-path:none!important;border-radius:6.5cqi;overflow:hidden;transform:translateZ(0)}
+.card .in{clip-path:none!important;border-radius:4.8cqi;overflow:hidden}
+.card .bg{clip-path:none!important;border-radius:4.2cqi;overflow:hidden}
+/* the oversized moving layers only exist on the one card you have open */
+.card .edge,.card .sheen,.card .foil{display:none}
+.mbox .card .edge,.rv-front .card .edge,.mbox .card .sheen,.rv-front .card .sheen{display:block}
+.mbox .card .edge,.rv-front .card .edge{animation-play-state:running}
+.mbox .card .sheen,.rv-front .card .sheen{animation-play-state:running}
+/* static metal shine baked into the frame instead */
+.card .fr::after{content:"";position:absolute;inset:0;z-index:5;pointer-events:none;border-radius:inherit;background:linear-gradient(115deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.14) 44%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 70%,rgba(255,255,255,.08) 78%,rgba(255,255,255,0) 84%)}
+/* fewer paint-heavy filters in lists */
+.card .ph{filter:none}
+.card .cnm>b{filter:drop-shadow(0 .6cqi 0 rgba(0,0,0,.65))}
+.card .cnm small,.card .jn b{filter:none;text-shadow:none}
+.card .rk svg{filter:none}
+.card>.aura{box-shadow:0 0 4cqi .5cqi var(--ra),0 2cqi 5cqi -1cqi rgba(0,0,0,.9);opacity:.32}
+.card.r-base>.aura{box-shadow:0 2cqi 5cqi -1cqi rgba(0,0,0,.9);opacity:1}
+.mbox .card>.aura,.rv-front .card>.aura{box-shadow:0 0 8cqi 2cqi var(--ra),0 3cqi 8cqi -2cqi rgba(0,0,0,.9);opacity:.55}
+/* only render cards near the screen */
+.cards>.card,.cards>*>.card,.featgrid>.card,.pcards>.pcard,.rowcards>.card{content-visibility:auto;contain-intrinsic-size:auto 240px auto 336px}
+/* no 3D perspective containers in lists */
+.cards,.rowcards{perspective:none}
+/* ================= performance card: thin rim, tier art ================= */
+.pcard{clip-path:none!important;padding:1.6%!important;border-radius:6%/4.3%!important;overflow:hidden;transform:translateZ(0);
+ background:linear-gradient(135deg,color-mix(in srgb,var(--t2) 60%,#000) 0%,color-mix(in srgb,var(--tg) 75%,#fff) 14%,var(--t2) 30%,color-mix(in srgb,var(--tg) 40%,#fff) 50%,var(--t2) 68%,color-mix(in srgb,var(--tg) 80%,#fff) 84%,color-mix(in srgb,var(--t2) 60%,#000) 100%)!important}
+.pcard::before{display:none!important}
+.pcard::after{display:none!important}
+.pcard .pc2{clip-path:none!important;border-radius:4.6%/3.3%!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tg) 55%,transparent)}
+.pcard .pc2::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;mix-blend-mode:normal!important;filter:none!important;opacity:1!important;background-position:0 0!important}
+/* common · halftone */
+.pcard.t-common .pc2::after{background:radial-gradient(circle,rgba(255,255,255,.13) 0 .28cqi,transparent .5cqi) 0 0/2.6cqi 2.6cqi!important;-webkit-mask-image:linear-gradient(160deg,#000 5%,transparent 55%);mask-image:linear-gradient(160deg,#000 5%,transparent 55%)}
+/* uncommon · topo lines */
+.pcard.t-uncommon .pc2::after{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%237dffb0' stroke-opacity='.35' stroke-width='.7'%3E%3Cpath d='M-10 30c20-14 40 10 62-2s38-18 70 2M-10 52c22-12 44 10 66-2s36-16 66 4M-10 74c18-10 40 12 64 0s38-18 68 2M-10 96c22-14 44 8 66-4s36-14 66 6'/%3E%3Cellipse cx='88' cy='22' rx='14' ry='8'/%3E%3Cellipse cx='88' cy='22' rx='7' ry='3.5'/%3E%3C/g%3E%3C/svg%3E") 0 0/70cqi 70cqi!important;-webkit-mask-image:linear-gradient(180deg,#000 10%,transparent 60%);mask-image:linear-gradient(180deg,#000 10%,transparent 60%)}
+/* rare · gold sunburst */
+.pcard.t-rare .pc2::after{background:repeating-conic-gradient(from 0deg at 30% 40%,rgba(255,214,120,.14) 0 2.5deg,transparent 2.5deg 8deg)!important;-webkit-mask-image:radial-gradient(80% 60% at 30% 40%,#000 15%,transparent 75%);mask-image:radial-gradient(80% 60% at 30% 40%,#000 15%,transparent 75%)}
+/* epic · speed streaks + embers */
+.pcard.t-epic .pc2::after{background:radial-gradient(circle at 14% 30%,rgba(255,170,120,.8) 0 .3cqi,transparent .6cqi),radial-gradient(circle at 70% 18%,rgba(255,200,140,.7) 0 .25cqi,transparent .5cqi),radial-gradient(circle at 46% 52%,rgba(255,150,110,.6) 0 .3cqi,transparent .6cqi),repeating-linear-gradient(115deg,transparent 0 5cqi,rgba(255,110,90,.13) 5cqi 5.5cqi,transparent 5.5cqi 9cqi)!important;-webkit-mask-image:linear-gradient(180deg,#000 10%,transparent 62%);mask-image:linear-gradient(180deg,#000 10%,transparent 62%)}
+/* legendary · holo hex + aurora */
+.pcard.t-legendary .pc2::after{background:radial-gradient(40% 28% at 20% 26%,rgba(255,90,210,.28),transparent 70%),radial-gradient(44% 30% at 84% 16%,rgba(90,220,255,.24),transparent 70%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48' viewBox='0 0 28 48'%3E%3Cg fill='none' stroke='%23e6d6ff' stroke-opacity='.45' stroke-width='.6'%3E%3Cpath d='M14 0l14 8v16L14 32 0 24V8zM14 32v16M0 24l-14 8M28 24l14 8'/%3E%3C/g%3E%3C/svg%3E") 0 0/9cqi 15.4cqi!important;-webkit-mask-image:linear-gradient(180deg,#000 20%,transparent 66%);mask-image:linear-gradient(180deg,#000 20%,transparent 66%)}
+.pcard .pc-hero,.pcard .pc-top,.pcard .pc-name,.pcard .pc-pills,.pcard .pc-bd,.pcard .pc-stub,.pcard .pcfoot{position:relative;z-index:1}
+/* speed pass 2: no always-on decorative loops; solid bars instead of live blur */
+.btn:not(.ghost)::after{animation:none!important;opacity:0}
+.btn:not(.ghost):hover::after{animation:btnshine 1s ease-out 1!important;opacity:1}
+.mark::after,.packpill.has::after,.turf::after{animation:none!important;display:none}
+.dock .dkp{animation:none!important}
+.store .pack,.tgrid .pack{animation:none!important}
+.dock,.dsearch{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:rgba(20,19,26,.96)!important}
+.top,.top.scrolled{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:#000!important;transform:translateZ(0)}
+.top.hide{transform:translate3d(0,-100%,0)}
+.cards .card>.aura,.featgrid .card>.aura,.rowcards .card>.aura,.mggrid .card>.aura{box-shadow:none;background:none}
+.cards .card:not(.r-base)>.aura,.featgrid .card:not(.r-base)>.aura{inset:auto 10% -3% 10%;height:6%;border-radius:50%;background:var(--ra);opacity:.35;box-shadow:none}
+.pack .body::after,.pk-art .body::after{animation:none!important}
