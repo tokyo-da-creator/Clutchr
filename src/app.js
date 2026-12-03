@@ -86,7 +86,7 @@ function cardHTML(c, x) {
    <div class="holo"></div><div class="spark"></div><div class="glare"></div>
   </div><span class="rt">${r.name}</span>${(c.stack || []).length ? `<span class="stk" title="${c.stack.length} stacked performance${c.stack.length > 1 ? 's' : ''}">${c.stack.map(u => { const p = (S.perfs || []).find(z => z.uid === u); return `<i style="background:${p ? TIER[p.tier].c1 : '#555'}"></i>`; }).join('')}</span>` : ''}</div>`;
 }
-const lockHTML = p => `<div class="card lock"><div class="in"><div><b>${esc(p.name)}</b><br>${esc(p.pos)} · ${esc(p.team)}</div></div></div>`;
+const lockHTML = p => `<div class="card lock" data-go-p="${esc(p.id)}"><div class="in"><div><b>${esc(p.name)}</b><br>${esc(p.pos)} · ${esc(p.team)}</div></div></div>`;
 const sk = (n = 3) => `<div class="wrap band"><div class="grid3">${'<div class="sk"></div>'.repeat(n)}</div></div>`;
 
 /* ---------- data helpers ---------- */
@@ -245,7 +245,7 @@ async function profile() {
    <div class="pav">${P.pfp ? `<img src="${esc(P.pfp)}" alt="">` : `<span>${initial()}</span>`}${fav ? `<span class="pbadge">${logo(P.fav, 'pbl')}</span>` : ''}</div>
    <div class="pid"><h1 class="pname">${esc(P.name || 'Your profile')}</h1>${P.handle ? `<div class="phandle">@${esc(P.handle)}</div>` : '<div class="phandle muted">Add a name, photo and banner</div>'}
 </div>
-   <div class="pstats"><div><b class="n" data-count>${S.cards.length}</b><span>Cards</span></div><div><b class="n">${got}/${pool.length}</b><span>Set</span></div><div><b class="n" data-count>${best}</b><span>Best level</span></div><div><b class="n" data-count>${total}</b><span>Total XP</span></div></div>
+   <div class="pstats"><div><b class="n" data-count>${S.cards.length}</b><span>Cards</span></div><div><b class="n" data-count>${(S.perfs || []).length}</b><span>Performances</span></div><div><b class="n" data-count>${best}</b><span>Best level</span></div><div><b class="n" data-count>${total}</b><span>Total XP</span></div></div>
    <div class="pbtns"><button class="btn" data-share>Share profile</button><button class="btn" data-edit>Edit profile</button></div>
   </div></section>
   <section class="band"><div class="wrap"><div class="head"><h2>${pinned.length ? 'Pinned cards' : 'Top cards'}</h2><a class="more" href="#collection">Collection</a></div>
@@ -523,9 +523,9 @@ function drawWP(sum) {
 /* ---------- economy: coins are earned, packs cost coins ---------- */
 const PACK = {
   daily: { name: 'Daily pack', cards: 1, cost: 0, odds: { base: 82, chrome: 14, gold: 3.6, ice: .4 }, perf: [.25], perfOdds: 'base' },
-  std: { name: 'Standard pack', cards: 3, cost: 300, odds: { base: 75, chrome: 18, gold: 6, ice: 1 }, perf: [0, 0, .4], perfOdds: 'base' },
+  std: { name: 'Standard pack', cards: 4, cost: 300, odds: { base: 75, chrome: 18, gold: 6, ice: 1 }, perf: [0, 0, 0, 1], perfOdds: 'base' },
   perf: { name: 'Performance pack', cards: 3, cost: 450, odds: { base: 75, chrome: 18, gold: 6, ice: 1 }, perf: [1, 1, 1], perfOdds: 'base', hotLast: true },
-  elite: { name: 'Elite pack', cards: 3, cost: 1200, odds: { base: 40, chrome: 38, gold: 18, ice: 4 }, perf: [0, 0, 1], perfOdds: 'hot' }
+  elite: { name: 'Elite pack', cards: 4, cost: 1200, odds: { base: 40, chrome: 38, gold: 18, ice: 4 }, perf: [0, 0, 0, 1], perfOdds: 'hot' }
 };
 const DUPE = { base: 15, chrome: 45, gold: 140, ice: 450 };
 const COIN = { daily: 50, streakStep: 10, streakMax: 70, pick: 40, tie: 20, perfect: 250, draftPerPt: 2, welcome: 150 };
@@ -605,9 +605,9 @@ function packTile(kind) {
   else btn = coins() >= P.cost ? `<button class="btn" data-open="${kind}">${coinSVG}${fmtC(P.cost)}</button>` : `<button class="btn" disabled>Need ${fmtC(P.cost - coins())} more</button>`;
   const avail = kind === 'daily' ? dailyFree() : (kind === 'std' && S.bonus) || coins() >= P.cost;
   return `<div class="ptile k-${kind}"><button class="pack" ${avail ? `data-open="${kind}"` : 'disabled'} aria-label="Open ${P.name}">${packArt(kind)}</button>
-   <h3>${P.name}</h3><p class="muted">${P.cards} card${P.cards > 1 ? 's' : ''}${kind === 'daily' ? ' · free every day' : ''}</p>
+   <h3>${P.name}</h3><p class="muted">${kind === 'std' || kind === 'elite' ? '3 player cards + 1 performance' : kind === 'perf' ? '3 performance cards' : '1 card · free every day'}</p>
    ${kind === 'perf' ? `<table class="mini odds"><tbody>${TIERS.map(t => `<tr><td class="l"><i class="tdot" style="background:${t.c1}"></i>${t.name}</td><td>${PERF_ODDS.base[t.k]}%</td></tr>`).join('')}</tbody></table><p class="muted" style="font-size:13px;margin:6px 0 0">3 real games. The last slot uses boosted odds.</p>`
-     : `<table class="mini odds"><tbody>${RORDER.slice().reverse().map(r => `<tr><td class="l">${RAR[r].name}</td><td>${P.odds[r]}%</td></tr>`).join('')}<tr><td class="l">Performance card</td><td>${kind === 'daily' ? '25% chance' : kind === 'std' ? '40% in slot 3' : 'Slot 3, boosted'}</td></tr></tbody></table>`}${btn}</div>`;
+     : `<table class="mini odds"><tbody>${RORDER.slice().reverse().map(r => `<tr><td class="l">${RAR[r].name}</td><td>${P.odds[r]}%</td></tr>`).join('')}<tr><td class="l">Performance card</td><td>${kind === 'daily' ? '25% chance' : kind === 'std' ? '1 every pack' : '1 every pack, boosted'}</td></tr></tbody></table>`}${btn}</div>`;
 }
 
 /* play: picks + draft + coins */
@@ -735,7 +735,7 @@ function perfCardHTML(p, opts = {}) {
    <div class="pteam">${logo(p.teamId, 'pl')}<span>${esc((T(p.teamId).nick || '').toUpperCase())}</span></div>
    <div class="pq">${p.quad.map(([v, l]) => `<span><b class="n">${esc(v)}</b><small>${esc(l)}</small></span>`).join('')}</div>
    <div class="pscore">${logo(p.oppId, 'pl')}<span>${esc(p.ha)} ${esc(T(p.oppId).abbr || p.opp)} · <b class="${p.res === 'W' ? 'w' : p.res === 'L' ? 'lo' : ''}">${esc(p.res)}</b> ${esc(p.score)}</span></div>
-   <div class="pfoot"><span>${esc(T(p.teamId).abbr)} ${esc(SEASON)} · WK ${esc(p.week)}</span><span>${opts.pulled ? esc(opts.pulled) : esc(new Date(p.date).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span></div>
+   <div class="pcfoot"><span>${esc(T(p.teamId).abbr)} ${esc(SEASON)} · WK ${esc(p.week)}</span><span>${opts.pulled ? esc(opts.pulled) : esc(new Date(p.date).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span></div>
   </div><span class="pglare"></span></div>`;
 }
 
@@ -819,6 +819,81 @@ function stackPicker(uid) {
    ${free.length ? `<div class="cards pcards" style="margin-top:14px">${free.map(p => { const match = p.pid === c.pid; return `<div class="spick" data-stackpick="${esc(p.uid)}" data-on="${esc(uid)}">${match ? '<span class="match">Same player ×2</span>' : ''}${perfCardHTML(p, { pulled: `+${HM.r1(Math.max(0, p.fp) * STACK[p.tier].xp * (match ? 2 : 1))} XP` })}<div class="pg">+${Math.round(STACK[p.tier].boost * (match ? 2 : 1) * 100)}% coins</div></div>`; }).join('')}</div>`
      : '<div class="empty"><p style="margin-top:0">No free performance cards.</p><a class="btn" href="#packs">Get Performance packs</a></div>'}</div></div>`;
   m.hidden = false;
+}
+
+
+/* ---------- booster tray: stack performance cards with a real moment ---------- */
+function boosterTray(c) {
+  const free = (S.perfs || []).filter(p => !stackedOn(p.uid)).sort((a, b) => (b.pid === c.pid) - (a.pid === c.pid) || b.fp - a.fp);
+  const full = (c.stack || []).length >= STACK_MAX;
+  const counts = Object.fromEntries(TIERS.map(t => [t.k, free.filter(p => p.tier === t.k).length]));
+  const tile = p => {
+    const m = p.pid === c.pid, xp = HM.r1(Math.max(0, p.fp) * STACK[p.tier].xp * (m ? 2 : 1)), bo = Math.round(STACK[p.tier].boost * (m ? 2 : 1) * 100), t = TIER[p.tier];
+    return `<button class="bst" data-boost="${esc(p.uid)}" data-on="${esc(c.uid)}" data-t="${p.tier}" style="--t1:${t.c1};--t2:${t.c2};--tg:${t.glow}" ${full ? 'disabled' : ''} aria-label="Stack ${esc(t.name)} ${esc(p.name)} week ${esc(p.week)}">
+     ${m ? '<i class="bx2">×2</i>' : ''}<em>${t.name}</em><b class="n">+${bo}%</b><span class="n">+${xp} XP</span><small>${esc(p.last || p.name)} · W${esc(p.week)}</small></button>`;
+  };
+  return `<div class="tray"><div class="ttabs"><button class="on" data-ttab="all">All <span>${free.length}</span></button>${TIERS.slice().reverse().filter(t => counts[t.k]).map(t => `<button data-ttab="${t.k}" style="--tg:${t.glow}">${t.name} <span>${counts[t.k]}</span></button>`).join('')}</div>
+   ${free.length ? `<div class="bsts">${free.map(tile).join('')}</div>` : '<div class="empty" style="padding:18px"><p style="margin:0 0 10px">No boosters yet. Every Standard and Elite pack has one performance card.</p><a class="btn" href="#packs">Store</a></div>'}
+   <p class="muted" style="font-size:13px;margin:8px 0 0">${full ? `This card is full (${STACK_MAX}/${STACK_MAX}).` : 'Tap a booster to stack it. Stacking is permanent; same-player boosters count double.'}</p></div>`;
+}
+function topPill(txt) {
+  let el = $('#tpill'); if (!el) { el = document.createElement('div'); el.id = 'tpill'; document.body.appendChild(el); }
+  el.innerHTML = `${esc(txt)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+}
+function levelUp(lv) {
+  const el = document.createElement('div'); el.className = 'lvup';
+  el.innerHTML = `<small>Level up</small><b>Lv ${lv}</b><span>${tierOf(lv)}</span>`;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2200);
+}
+let BOOSTING = false;
+async function applyBooster(btn) {
+  if (BOOSTING) return;
+  const c = S.cards.find(x => x.uid === btn.dataset.on), p = (S.perfs || []).find(x => x.uid === btn.dataset.boost);
+  if (!c || !p || stackedOn(p.uid) || (c.stack || []).length >= STACK_MAX) return;
+  BOOSTING = true;
+  try {
+    const log = await HM.gamelog(c.pid).catch(() => null);
+    const before = cardXP(c, log);
+    const cardEl = $('.mbox .card'), RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (cardEl && !RM) {
+      // bring the card into view first so the booster has somewhere to land
+      const cr = cardEl.getBoundingClientRect();
+      if (cr.top < 0 || cr.bottom > innerHeight) {
+        const sc = $('.mbox').scrollHeight > $('.mbox').clientHeight + 4 ? $('.mbox') : $('#modal');
+        sc.scrollTo({ top: 0, behavior: 'smooth' }); await new Promise(r => setTimeout(r, 420));
+      }
+      const r1 = btn.getBoundingClientRect(), r2 = cardEl.getBoundingClientRect();
+      const g = btn.cloneNode(true); g.classList.add('ghost');
+      Object.assign(g.style, { position: 'fixed', left: r1.left + 'px', top: r1.top + 'px', width: r1.width + 'px', height: r1.height + 'px', margin: 0, zIndex: 90 });
+      document.body.appendChild(g); btn.style.visibility = 'hidden';
+      const dx = r2.left + r2.width / 2 - (r1.left + r1.width / 2), dy = r2.top + r2.height / 2 - (r1.top + r1.height / 2);
+      await g.animate([
+        { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 },
+        { transform: `translate(${dx * .5}px,${dy * .5 - 60}px) scale(1.15) rotate(-10deg)`, opacity: 1, offset: .45 },
+        { transform: `translate(${dx}px,${dy}px) scale(.45) rotate(-24deg)`, opacity: .95, offset: .85 },
+        { transform: `translate(${dx}px,${dy}px) scale(.1) rotate(-40deg)`, opacity: 0 }
+      ], { duration: 720, easing: 'cubic-bezier(.45,0,.2,1)' }).finished;
+      g.remove();
+    }
+    (c.stack ||= []).push(p.uid); save();
+    const after = cardXP(c, log); XPC[c.uid] = after;
+    buzz([25, 30, 40]);
+    if (cardEl && !RM) {
+      cardEl.style.setProperty('--tg', TIER[p.tier].glow);
+      cardEl.classList.add('boosted');
+      const b = document.createElement('span'); b.className = 'burst'; b.style.setProperty('--bc', TIER[p.tier].glow); cardEl.parentElement.style.position = 'relative'; cardEl.parentElement.appendChild(b);
+      const fx = document.createElement('canvas'); fx.id = 'fx'; document.body.appendChild(fx);
+      confetti(cardEl, p.tier === 'legendary' ? 'ice' : p.tier === 'epic' || p.tier === 'rare' ? 'gold' : 'chrome');
+      setTimeout(() => fx.remove(), 2000);
+      await new Promise(r => setTimeout(r, 650));
+    }
+    topPill('Booster card applied');
+    if (after.lv > before.lv) levelUp(after.lv);
+    await showCard(c.uid);
+    fillXP(S.cards).then(() => checkAch());
+    route(true);
+  } finally { BOOSTING = false; }
 }
 
 /* ---------- views ---------- */
@@ -1229,8 +1304,7 @@ async function packs() {
    <div class="panel"><h3>Leveling</h3><p class="muted" style="margin-top:0">Cards start at 0 XP and only earn from games played after you pull them. Rarity multiplies it: Chrome ×1.25, Gold ×1.5, Black Ice ×2.</p>
    <table class="mini"><tbody>${LV.map((x, i) => `<tr><td class="l">Lv ${i + 1} · ${tierOf(i + 1)}</td><td class="n">${x}</td></tr>`).join('')}</tbody></table></div>
   </div></section>
-  <section class="band" style="padding-top:0"><div class="wrap"><h2>In this set</h2><p class="sub">The set rebuilds from the live leaderboards, so a breakout season earns a card.</p>
-  <div class="grid3" style="margin-top:16px">${Object.entries(by).map(([k, ps]) => `<div class="panel"><h3>${k === 'Defense' ? 'Defense' : k + 's'}</h3><table class="mini"><tbody>${ps.map(p => `<tr class="click" data-go="player-${esc(p.id)}"><td class="l"><a href="#player-${esc(p.id)}">${esc(p.name)}</a></td><td>${tag(p.teamId, p.team)}</td><td>${S.cards.some(c => c.pid === p.id) ? '<b class="w">Owned</b>' : ''}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div></div></section>`;
+`;
 }
 
 async function collection(sort) {
@@ -1246,13 +1320,13 @@ async function collection(sort) {
   const owned = new Set(S.cards.map(c => c.pid));
   const got = pool.filter(p => owned.has(p.id)).length;
   const best = list.length ? Math.max(...list.map(c => XPC[c.uid].lv)) : 0;
-  const missing = pool.filter(p => !owned.has(p.id));
-  return `<section class="turf band"><div class="wrap"><div class="weekhead"><div><h1>Your collection</h1><p class="sub">${S.cards.length} card${S.cards.length === 1 ? '' : 's'} · ${got} of ${pool.length} players in the set${best ? ` · Best card: Lv ${best}` : ''}</p></div>
+  const wish = pool.filter(p => !owned.has(p.id) && following().includes(p.id));
+  return `<section class="turf band"><div class="wrap"><div class="weekhead"><div><h1>Your collection</h1><p class="sub">${S.cards.length} card${S.cards.length === 1 ? '' : 's'} · ${(S.perfs || []).length} performance${(S.perfs || []).length === 1 ? '' : 's'}${best ? ` · Best card: Lv ${best}` : ''}</p></div>
    <a class="btn" href="#packs">Store</a></div>
    <div class="chips" style="margin-bottom:10px"><a class="chip" href="#collection" aria-pressed="true">Players ${S.cards.length}</a><a class="chip" href="#collection-perf" aria-pressed="false">Performances ${(S.perfs || []).length}</a></div>
    ${S.cards.length ? `<div class="chips">${['level', 'rarity', 'recent'].map(k => `<a class="chip" href="#collection-${k}" aria-pressed="${k === sort}">${k === 'level' ? 'Highest level' : k === 'rarity' ? 'Rarity' : 'Newest'}</a>`).join('')}</div>` : ''}</div></section>
   <section class="band"><div class="wrap">${list.length ? `<div class="cards">${list.map(c => cardHTML(c, XPC[c.uid])).join('')}</div>` : `<div class="empty"><p style="font-size:18px;margin-top:0">No cards yet.</p><p>Open today's free packs to start. Your collection is saved in this browser.</p><a class="btn" href="#packs">Get cards</a></div>`}
-  ${missing.length ? `<h2 style="margin:40px 0 6px">Still to pull</h2><p class="sub" style="margin-bottom:16px">${missing.length} player${missing.length === 1 ? '' : 's'} left in the set.</p><div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px">${missing.map(lockHTML).join('')}</div>` : ''}
+  ${wish.length ? `<h2 style="margin:40px 0 6px">Wishlist</h2><p class="sub" style="margin-bottom:16px">Players you follow who are in the set and not in your collection yet.</p><div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px">${wish.map(lockHTML).join('')}</div>` : ''}
   </div></section>`;
 }
 
@@ -1272,7 +1346,7 @@ async function showCard(uid) {
    ${x.rows.length || x.st.length ? `<table class="ledger"><thead><tr><th class="l">Game</th><th class="l">Type</th><th>PTS</th><th>XP</th></tr></thead><tbody>${x.rows.map(r => `<tr><td class="l">Wk ${esc(r.g.week)} ${r.g.at === '@' ? '@' : 'vs'} ${esc(r.g.opp)} <span class="muted">${esc(r.g.res)} ${esc(r.g.score)}</span></td><td class="l">${r.kind}</td><td>${r.fp}</td><td><b>${HM.r1(r.fp * x.mult)}</b></td></tr>`).join('')}${x.st.map(r => `<tr><td class="l">${esc(r.p.name)} Wk ${esc(r.p.week)} <span class="muted">${esc(TIER[r.p.tier].name)}</span></td><td class="l">Stacked${r.match ? ' ×2' : ''}</td><td>${r.p.fp}</td><td><b>${r.xp}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No finished games yet. XP lands when his next game goes final.</p>'}
    <h3 style="margin-top:22px">Stacked performances <span class="muted n" style="font-size:16px">${x.st.length}/${STACK_MAX}</span></h3>
    ${x.st.length ? `<div class="stackrow">${x.st.map(r => `<a class="schip" href="#perf-${esc(r.p.pid)}-${esc(r.p.eid)}" style="--t1:${TIER[r.p.tier].c1};--tg:${TIER[r.p.tier].glow}"><em>${esc(TIER[r.p.tier].name)}${r.match ? ' · ×2' : ''}</em><b>${esc(r.p.last || r.p.name)} Wk ${esc(r.p.week)}</b><span>${r.p.fp} pts</span><small>+${r.xp} XP · +${Math.round(r.boost * 100)}% coins</small></a>`).join('')}</div>` : '<p class="muted">Stack performance cards here for bonus XP and a coin boost on every game this card plays. Same-player performances count double.</p>'}
-   ${x.st.length < STACK_MAX ? `<button class="btn ghost" data-stack="${esc(c.uid)}">Stack a performance</button>` : ''}
+   <h3 style="margin-top:18px">Boosters</h3>${boosterTray(c)}
    <h3 style="margin-top:22px">Coins earned <span class="n" style="font-size:16px;color:#ffc93c">${coinSVG} ${fmtC(c.earned || 0)}</span></h3>
    <p class="muted" style="margin-top:0">Every game he plays after you pulled him pays out. Current multiplier ×${HM.r1(RAR[c.rar].mult * (1 + boost))} (${esc(RAR[c.rar].name)}${boost ? ` + ${Math.round(boost * 100)}% stack boost` : ''}), applied to games from now on.</p>
    ${egames.length ? `<table class="ledger"><tbody>${egames.slice().reverse().map(({ g, e }) => { const paid = S.earnPaid && S.earnPaid[c.uid + ':' + g.eid]; const amt = typeof paid === 'number' ? paid : e.total; return `<tr><td class="l">Wk ${esc(g.week)} ${g.at === '@' ? '@' : 'vs'} ${esc(g.opp)}<br><span class="muted">${esc(e.items.map(i => i[0]).join(' · '))}</span></td><td class="n"><b style="color:#ffc93c">+${amt}</b>${paid == null ? '<br><span class="muted" style="font-size:12px">pending</span>' : ''}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">No games since you pulled him yet. Coins land when his next game goes final.</p>'}
@@ -1484,6 +1558,9 @@ document.addEventListener('click', e => {
   const shp = t.closest('[data-shareperf]'); if (shp) { const [a, b] = shp.dataset.shareperf.split('|'); perfRecap(a, b); return; }
   if (t.closest('[data-sclose]') || t.id === 'sv') { closeSearch(); return; }
   const stb = t.closest('[data-stack]'); if (stb) { stackPicker(stb.dataset.stack); return; }
+  const bst = t.closest('[data-boost]'); if (bst && !bst.disabled) { applyBooster(bst); return; }
+  const tt = t.closest('[data-ttab]'); if (tt) { const k = tt.dataset.ttab; $$('[data-ttab]').forEach(b => b.classList.toggle('on', b === tt)); $$('.bst').forEach(b => { b.hidden = k !== 'all' && b.dataset.t !== k; }); return; }
+  const gp = t.closest('[data-go-p]'); if (gp) { location.hash = 'player-' + gp.dataset.goP; return; }
   const spk = t.closest('[data-stackpick]');
   if (spk) { const c = S.cards.find(x => x.uid === spk.dataset.on), p = (S.perfs || []).find(x => x.uid === spk.dataset.stackpick);
     if (c && p && !stackedOn(p.uid) && (c.stack || []).length < STACK_MAX) { (c.stack ||= []).push(p.uid); save(); toast(`Stacked ${TIER[p.tier].name} ${p.name} Wk ${p.week} on ${c.last || c.name}`); fillXP(S.cards).then(() => checkAch()); showCard(c.uid); route(true); } return; }
