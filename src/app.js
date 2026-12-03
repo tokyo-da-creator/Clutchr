@@ -1520,7 +1520,20 @@ const ROUTES = [
 ];
 const TAB = { home: '', scores: 'scores', game: 'scores', leaders: 'leaders', standings: 'standings', teams: 'teams', team: 'teams', player: 'none', packs: 'packs', draft: 'play', play: 'play', perf: 'none', compare: 'none', collection: 'collection', profile: 'profile' };
 let seq = 0, lastHash = null;
+/* private test link: #grant-<code> loads test coins into this browser once (only the code's hash ships) */
+const GRANT_H = 'c7e37dd0718aa8f867b708e9be70da22b1aa7afac1760ff51e12ac477d2d7ff2', GRANT_AMT = 100000;
+async function checkGrant() {
+  const m = location.hash.match(/^#grant-([A-Za-z0-9]+)$/); if (!m || !crypto.subtle) return false;
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(m[1]));
+  const hex = [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+  history.replaceState(null, '', location.pathname + location.search + '#home');
+  if (hex !== GRANT_H) return true;
+  if (S.granted) { toast('Test coins were already added on this device'); return true; }
+  S.granted = Date.now(); earn(GRANT_AMT, 'Test coins');
+  toast(`+${fmtC(GRANT_AMT)} test coins added`); return true;
+}
 async function route(quiet) {
+  if (/^#grant-/.test(location.hash) && await checkGrant()) return route(quiet);
   const h = decodeURIComponent(location.hash.slice(1));
   const my = ++seq;
   let fn = home, args = [];
