@@ -1773,7 +1773,7 @@ async function openPackInner(kind, PK, arg) {
     const [c2, o2, l2] = [ix.map(i => cards[i]), ix.map(i => outcome[i]), ix.map(i => logs[i])];
     cards.splice(0, N0, ...c2); outcome.splice(0, N0, ...o2); logs.splice(0, N0, ...l2); }
   const ov = $('#ov');
-  const N = cards.length, W = Math.min(innerWidth * 0.74, 320);
+  const N = cards.length, W = Math.round(Math.max(200, Math.min(innerWidth * 0.74, 320, (innerHeight - 300) / 1.4)));
   const RC = { base: '#b9b4ff', chrome: '#4fe3ff', gold: '#ffc23d', ice: '#a46bff' };
   const front = (c, i) => c.type === 'perf' ? perfCardHTML(c, { pulled: 'New' }) : cardHTML(c, cardXP(c, logs[i]));
   const outTxt = oc => oc.kind === 'new' ? '<em class="oc new">New</em>' : oc.kind === 'up' ? `<em class="oc up">Upgraded from ${esc(RAR[oc.from].name)}</em>` : `<em class="oc dupe">Duplicate · ${coinSVG}+${oc.coins}</em>`;
@@ -1782,8 +1782,8 @@ async function openPackInner(kind, PK, arg) {
   ov.className = 'ov rv'; ov.style.setProperty('--cw', W + 'px');
   ov.innerHTML = `<div class="rv-wash"></div><div class="rv-top"><span class="rv-lbl">${esc(label)}</span><div class="rv-pips">${cards.map(() => '<i></i>').join('')}</div><button class="rv-skip" id="rvskip">Skip</button></div>
    <div class="rv-hd" id="rvhd"><b>${N} cards inside</b><span>${N - nPerf} player card${N - nPerf === 1 ? '' : 's'}${nPerf ? ` + ${nPerf} performance${nPerf === 1 ? '' : 's'}` : ''}</span></div>
-   <div class="rv-stage" id="rvst"><div class="rv-rays"></div><div class="rv-deck" id="rvdeck">${cards.map((c, i) => `<div class="rv-card r-${c.rar}${c.type === 'perf' ? ' isperf' : ''}" data-i="${i}" style="--fi:${i - (N - 1) / 2}" aria-label="Card ${i + 1} of ${N}"><div class="rv-sh"><div class="rv-in"><div class="rv-back"><i class="rv-bfoil"></i><span class="rv-bmark">${markSVG()}</span><em>${c.type === 'perf' ? 'PERFORMANCE' : 'CLUTCH’R'}</em></div><div class="rv-front">${front(c, i)}</div></div></div></div>`).join('')}</div>
-    <div class="rv-pack" id="rvpack"><div class="rv-glow"></div><div class="rv-body"><div class="pk-art k-${kind}">${packArt(kind, arg)}</div></div><div class="rv-strip"><div class="pk-art k-${kind}">${packArt(kind, arg)}</div></div><svg class="rv-cut" viewBox="0 0 100 4" preserveAspectRatio="none"><polyline id="rvcut" points="${Array.from({ length: 21 }, (_, k) => `${k * 5},${k % 2 ? 0.6 : 3.4}`).join(' ')}" pathLength="1"/></svg><i class="rv-spark" id="rvspark"></i><div class="rv-finger" aria-hidden="true"></div></div></div>
+   <div class="rv-stage" id="rvst"><div class="rv-raysw"><div class="rv-rays"></div></div><div class="rv-deck" id="rvdeck">${cards.map((c, i) => `<div class="rv-card r-${c.rar}${c.type === 'perf' ? ' isperf' : ''}" data-i="${i}" style="--fi:${i - (N - 1) / 2}" aria-label="Card ${i + 1} of ${N}"><div class="rv-sh"><div class="rv-in"><div class="rv-back"><i class="rv-bfoil"></i><span class="rv-bmark">${markSVG()}</span><em>${c.type === 'perf' ? 'PERFORMANCE' : 'CLUTCH’R'}</em></div><div class="rv-front">${front(c, i)}</div></div></div></div>`).join('')}</div>
+    <div class="rv-pack" id="rvpack"><div class="rv-glow"></div><div class="rv-body"><div class="pk-art k-${kind}">${packArt(kind, arg)}</div></div><div class="rv-strip"><div class="pk-art k-${kind}">${packArt(kind, arg)}</div></div><svg class="rv-cut" viewBox="0 0 100 4" preserveAspectRatio="none"><polyline id="rvcut" points="${Array.from({ length: 21 }, (_, k) => `${k * 5},${k % 2 ? 0.6 : 3.4}`).join(' ')}"/></svg><i class="rv-spark" id="rvspark"></i><div class="rv-finger" aria-hidden="true"></div></div></div>
    <div class="rv-res" id="rvres" aria-live="polite"></div>
    <div class="rv-foot"><p class="rv-hint" id="rvhint">Swipe across the top to tear it open</p><button class="btn rv-act" id="rvact">Tear it open</button></div><canvas id="fx"></canvas>`;
   ov.hidden = false; document.documentElement.classList.add('rv-lock');
@@ -1792,9 +1792,11 @@ async function openPackInner(kind, PK, arg) {
   let phase = 'pack', cur = 0, busy = false;
 
   /* ---- phase 1: tear the pack (drag along the top; tap or button tears it automatically) ---- */
+  const CUTL = (() => { try { return cut.getTotalLength() || 100; } catch (e) { return 100; } })(); // real length: Safari ignores pathLength for dashes
+  cut.style.strokeDasharray = String(CUTL);
   const setTear = k => {
     k = Math.max(0, Math.min(1, k));
-    cut.style.strokeDashoffset = String(1 - k);
+    cut.style.strokeDashoffset = String(CUTL * (1 - k));
     strip.style.transform = `translate(${k * 4}px,${-k * 10}px) rotate(${-k * 5}deg)`;
     pack.style.setProperty('--tk', k.toFixed(3));
     spark.style.left = (k * 100) + '%'; spark.style.opacity = k > 0 && k < 1 ? 1 : 0;
@@ -1855,7 +1857,7 @@ async function openPackInner(kind, PK, arg) {
     if (c.rar !== 'base') { ov.classList.add('lit', 'lit-' + c.rar); confetti(el, c.rar); if (c.rar === 'ice') { ov.classList.add('flash'); setTimeout(() => ov.classList.remove('flash'), 500); } }
     $('#rvres').innerHTML = `<span class="rv-r r-${c.rar}">${what(c)}</span><b>${esc(c.name)}${c.type === 'perf' ? ` <small>Wk ${esc(c.week)} ${esc(c.ha)} ${esc(c.opp)} · ${esc(c.fp)} pts</small>` : ''}</b>${outTxt(oc)}`;
     $('#rvres').classList.add('in');
-    setTimeout(() => { $('.rv-back', el).style.visibility = 'hidden'; }, RM ? 0 : 420);
+    setTimeout(() => el.classList.add('settled'), RM ? 0 : 820); // leave 3D once flipped: Safari clips rounded corners properly again
     busy = false; say();
   };
   const fling = async (el, dir = 1, vy = 0) => {

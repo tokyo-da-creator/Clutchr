@@ -1462,3 +1462,36 @@ body{background:radial-gradient(120% 60% at 50% -10%,color-mix(in srgb,var(--acc
 .cards .card>.aura,.featgrid .card>.aura,.rowcards .card>.aura,.mggrid .card>.aura{box-shadow:none;background:none}
 .cards .card:not(.r-base)>.aura,.featgrid .card:not(.r-base)>.aura{inset:auto 10% -3% 10%;height:6%;border-radius:50%;background:var(--ra);opacity:.35;box-shadow:none}
 .pack .body::after,.pk-art .body::after{animation:none!important}
+/* reveal fixes for Safari: faces swap by visibility (backface-visibility is unreliable with GPU layers inside) */
+.rv-front{visibility:hidden}
+.rv-card.open .rv-front{visibility:visible;transition:visibility 0s .17s}
+.rv-card.open .rv-back{visibility:hidden;transition:visibility 0s .17s}
+.rv-back{filter:none}
+.rv-card:not(.open) .rv-sh{filter:drop-shadow(0 16px 18px rgba(0,0,0,.55))}
+.rv-card.settled .rv-in{transform:none!important;transition:none!important;transform-style:flat}
+.rv-card.settled .rv-front{transform:none!important}
+.rv-card.settled .rv-back{display:none}
+/* fit Safari's visible height: fixed blocks never shrink, the header floats */
+.ov.rv{height:100%;height:100dvh}
+.rv-top,.rv-res,.rv-foot{flex-shrink:0}
+.rv-hd{position:absolute;left:0;right:0;top:calc(max(10px,env(safe-area-inset-top)) + 54px);margin:0}
+.rv-stage{flex:1 1 auto;min-height:calc(var(--cw) * 1.45)}
+.rv-res{min-height:98px;gap:4px;justify-content:flex-start}
+.rv-res b{font-size:20px}
+.rv-foot{gap:8px}
+/* rays: mask stays still on a wrapper, only the inner layer turns */
+.rv-raysw{position:absolute;left:50%;top:50%;width:calc(var(--cw) * 2.9);aspect-ratio:1;translate:-50% -50%;pointer-events:none;
+ -webkit-mask-image:radial-gradient(closest-side,#000 25%,transparent 100%);mask-image:radial-gradient(closest-side,#000 25%,transparent 100%)}
+.rv-raysw .rv-rays{left:0;top:0;width:100%;translate:none;-webkit-mask-image:none;mask-image:none}
+/* card sheet: tier tabs fit a phone */
+.cs-tabs{gap:13px}.cs-tabs button{font-size:14px}
+.rv-pack{top:calc(50% + 26px)}
+.cs-tabs{gap:10px}.cs-tabs button{font-size:13px}.cs-tabs button span{padding:1px 5px}
+.rv-pack .pk-art{filter:none}
+.rv-pack::after{content:"";position:absolute;left:8%;right:8%;bottom:-7%;height:9%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.7),transparent);z-index:-1}
+.rv-rays{animation-play-state:paused}
+.rv.torn:not(.deck) .rv-rays,.rv.lit .rv-rays{animation-play-state:running}
+.rv-card.ch-gold .rv-sh,.rv-card.ch-ice .rv-sh{filter:none}
+.rv-card.charge .rv-back{box-shadow:0 0 0 2px var(--rc)}
+.rv-pack{width:calc(var(--cw) * .84);top:calc(50% + 40px)}
+.rv-cut polyline{vector-effect:none;stroke-width:.9}
