@@ -78,28 +78,34 @@ const RICON = {
   gold: '<svg viewBox="0 0 24 24"><path d="m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.2 5.8 20.9l1.6-7L2 9.2l7.1-.6z" fill="currentColor"/></svg>',
   ice: '<svg viewBox="0 0 24 24"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z" fill="currentColor"/><rect x="5" y="20" width="14" height="2" rx="1" fill="currentColor"/></svg>'
 };
+const rocketSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3.5c3-1.3 5.6-1 6-.6.4.4.7 3-.6 6l-5.2 6.3-4.4-4.4zM9 12.5 6.2 12 3 15.4l3.8.6zM11.5 15l.5 2.8L8.6 21 8 17.2zM6.5 17.5 3.8 20.2" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="#000" opacity=".45"/></svg>';
+const stackTag = p => { const q = (p.quad || []).find(([v]) => v > 0) || (p.quad || [])[0]; return q ? q[1] : 'PERF'; };
 function cardHTML(c, x) {
   const t = T(c.teamId); const r = RAR[c.rar] || RAR.base;
   const parts = c.name.trim().split(/\s+/);
   const last = c.last || parts.slice(1).join(' ') || c.name;
   const first = last === c.name ? '' : (c.name.slice(0, c.name.length - last.length).trim() || parts[0]);
-  const fit = Math.min(16, 124 / Math.max(5, last.length + .5)).toFixed(1);
+  const fit = Math.min(15.5, 120 / Math.max(5, last.length + .5)).toFixed(1);
   const pct = x && x.next ? Math.min(100, (x.xp - x.prev) / (x.next - x.prev) * 100) : 100;
   const tier = x ? (x.lv >= 10 ? 4 : x.lv >= 7 ? 3 : x.lv >= 4 ? 2 : 1) : 1;
   const ph = HM.IMG.player(c.pid);
+  const sb = typeof stackBoost === 'function' && c.uid ? stackBoost(c) : 0;
+  const mult = HM.r1(r.mult * (1 + sb));
+  const stk = (c.stack || []).map(u => (S.perfs || []).find(z => z.uid === u)).filter(Boolean);
   const cells = x
-    ? [['LV', x.lv], ['XP', HM.r1 ? HM.r1(x.xp) : x.xp], ['Boost', `×${r.mult}`]]
+    ? [['Level', x.lv], ['Boost', `×${mult}`], ['Coins', fmtC(c.earned || 0)]]
     : [['Pos', c.pos || '—'], ['Team', t.abbr || c.team || '—'], ['Boost', `×${r.mult}`]];
-  const stk = (c.stack || []).length ? `<span class="stk" title="${c.stack.length} stacked performance${c.stack.length > 1 ? 's' : ''}">${c.stack.map(u => { const p = (S.perfs || []).find(z => z.uid === u); return `<i style="background:${p ? TIER[p.tier].c1 : '#555'}"></i>`; }).join('')}</span>` : '';
+  const photo = ph ? `<img class="ph" src="${esc(ph)}" alt="" loading="lazy" decoding="async">` : '';
   return `<div class="card idle r-${c.rar} t${tier}${ph ? ' has-ph' : ''}" data-uid="${esc(c.uid || '')}" style="--c1:${esc(t.color)};--c2:${esc(ta(c.teamId))}" role="button" tabindex="0" aria-label="${esc(c.name)}, ${r.name} card${x ? ', level ' + x.lv : ''}">
   <i class="aura"></i><div class="fr"><i class="edge"></i><div class="in">
-   <div class="bg">${logo(c.teamId, 'cwm')}${ph ? `<img class="ghost" src="${esc(ph)}" alt="" loading="lazy" decoding="async">${face(c.pid, 'ph')}` : `<b class="bnum">${esc(c.jersey || '00')}</b>`}</div>
-   <div class="ctop"><span class="rk">${RICON[c.rar] || RICON.base}<b>${esc(r.name)}</b></span><span class="jn"><b>#${esc(c.jersey || '00')}</b><em>${esc(c.pos || '')}</em></span></div>
+   <div class="bg"><i class="art"></i><b class="bjn">${esc(c.jersey || '')}</b>${logo(c.teamId, 'cwm')}${photo || `<b class="bnum">${esc(c.jersey || '00')}</b>`}</div>
+   <div class="ctop"><span class="tpos">${logo(c.teamId, 'tlg')}<b>${esc(c.pos || '')}</b></span><span class="jn"><b>#${esc(c.jersey || '00')}</b></span></div>
    <div class="cbot"><div class="cnm">${first ? `<small>${esc(first)}</small>` : ''}<b style="--fs:${fit}cqi">${esc(last)}</b><em><i></i>${esc(t.name || c.team || '')}<i></i></em></div>
    <div class="cst">${cells.map(([k, v]) => `<div><b>${esc(String(v))}</b><span>${esc(k)}</span></div>`).join('')}</div>
-   <div class="cxp"><span>${x ? esc(tierOf(x.lv)) : `${esc(r.name)} finish`}</span><span>${x ? (x.next ? `${x.xp} / ${x.next} XP` : `${x.xp} XP · max`) : `×${r.mult} XP`}</span><div class="xp"><i style="width:${pct.toFixed(1)}%"></i></div></div></div>
+   <div class="cxp"><div class="xp"><i style="width:${pct.toFixed(1)}%"></i></div><span class="xpl">${x ? (x.next ? `<b>${x.xp}/${x.next}</b> to Lv ${x.lv + 1}` : `<b>${x.xp} XP</b> · max level`) : `${esc(r.name)} · ×${r.mult} XP`}</span>
+   ${x ? `<span class="sline"><span class="rk8">${rocketSVG}×${mult}</span>${stk.length ? stk.map(p => `<i style="--t:${TIER[p.tier].c1}">${esc(stackTag(p))}</i>`).join('') : '<i class="none">No stacks</i>'}</span>` : ''}</div></div>
    <i class="foil"></i><i class="sheen"></i><i class="glare"></i>
-  </div></div>${stk}</div>`;
+  </div></div><span class="rtab">${RICON[c.rar] || RICON.base}<b>${esc(r.name)}</b>${x ? `<em>${x.lv}</em>` : ''}</span></div>`;
 }
 const lockHTML = p => `<div class="card lock" data-go-p="${esc(p.id)}"><div class="in"><div><b>${esc(p.name)}</b><br>${esc(p.pos)} · ${esc(p.team)}</div></div></div>`;
 const sk = (n = 3) => `<div class="wrap band"><div class="grid3">${'<div class="sk"></div>'.repeat(n)}</div></div>`;
@@ -252,7 +258,7 @@ async function profile() {
   const best = S.cards.length ? Math.max(...S.cards.map(c => XPC[c.uid].lv)) : 0;
   const total = HM.r1(S.cards.reduce((a, c) => a + XPC[c.uid].xp, 0));
   const pinned = (P.pins || []).map(u => S.cards.find(c => c.uid === u)).filter(Boolean);
-  const show = pinned.length ? pinned : [...S.cards].sort((a, b) => XPC[b.uid].xp - XPC[a.uid].xp).slice(0, 5);
+  const show = pinned.length ? pinned : [...S.cards].sort((a, b) => XPC[b.uid].xp - XPC[a.uid].xp).slice(0, 4);
   const fav = P.fav && TEAMS[P.fav];
   const banner = P.banner ? `background-image:url('${esc(P.banner)}')` : `background-image:radial-gradient(80% 140% at 20% 0%,color-mix(in srgb,var(--acc) 70%,transparent),transparent 70%),radial-gradient(60% 120% at 100% 100%,${esc(fav ? fav.color : '#222')}cc,transparent 70%),repeating-linear-gradient(90deg,transparent 0 46px,rgba(255,255,255,.05) 46px 48px),#0b0b0e`;
   return `<section class="pro"><div class="pban" style="${banner}"></div>
@@ -263,13 +269,24 @@ async function profile() {
    <div class="pstats"><div><b class="n" data-count>${S.cards.length}</b><span>Cards</span></div><div><b class="n" data-count>${(S.perfs || []).length}</b><span>Performances</span></div><div><b class="n" data-count>${best}</b><span>Best level</span></div><div><b class="n" data-count>${total}</b><span>Total XP</span></div></div>
    <div class="pbtns"><button class="btn" data-share>Share profile</button><button class="btn" data-edit>Edit profile</button></div>
   </div></section>
-  <section class="band"><div class="wrap"><div class="head"><h2>${pinned.length ? 'Pinned cards' : 'Top cards'}</h2><a class="more" href="#collection">Collection</a></div>
-   ${show.length ? `<div class="rowcards">${show.map(c => cardHTML(c, XPC[c.uid])).join('')}</div><p class="muted" style="font-size:14px">${pinned.length ? 'Pinned from card details.' : 'Open any card and tap “Pin to profile” to choose these.'}</p>` : `<div class="empty"><p style="margin-top:0">No cards yet.</p><a class="btn" href="#packs">Open a pack</a></div>`}
+  <section class="band"><div class="wrap"><div class="head feath"><h2><span class="fico">${ICO.star}</span>Featured</h2>${S.cards.length ? '<button class="mgbtn" data-manage>Manage <i>›</i></button>' : ''}</div>
+   ${show.length ? `<div class="featgrid">${show.map(c => cardHTML(c, XPC[c.uid])).join('')}</div>${pinned.length ? '' : '<p class="muted" style="font-size:14px">Showing your top cards. Tap Manage to choose up to 6.</p>'}` : `<div class="empty"><p style="margin-top:0">No cards yet.</p><a class="btn" href="#packs">Open a pack</a></div>`}
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><div class="head"><h2>Achievements</h2><span class="muted">${Object.keys(S.ach || {}).length} of ${ACH.length}</span></div>
    <div class="strkbar"><span class="strk big">${flameSVG}<b>${streakNow()}</b></span><div><b>${streakNow() ? `${streakNow()}-day check-in streak` : 'No streak yet'}</b><span>Check in on Play every day: each day adds +10 coins, up to +70.</span></div></div>
    <div class="achs">${ACH.map(a => `<div class="ach${S.ach && S.ach[a.id] ? ' on' : ''}"><span class="medal8">${badgeSVG()}</span><div><b>${esc(a.name)}</b><span>${esc(a.desc)}</span>${a.bonus ? `<em>+${fmtC(a.bonus)} coins</em>` : ''}</div></div>`).join('')}</div>
   </div></section>`;
+}
+async function manageFeatured() {
+  await fillXP(S.cards);
+  const P = prof(), pins = P.pins || [];
+  const list = [...S.cards].sort((a, b) => (pins.includes(b.uid) - pins.includes(a.uid)) || RORDER.indexOf(a.rar) - RORDER.indexOf(b.rar) || XPC[b.uid].xp - XPC[a.uid].xp);
+  const m = $('#modal');
+  m.innerHTML = `<div class="mbox mgr" role="dialog" aria-modal="true" aria-label="Manage featured cards"><button class="x" data-close aria-label="Close">×</button>
+   <h2>Featured cards</h2><p class="sub">${pins.length}/6 featured. Tap a card to add or remove it from your profile.</p>
+   <div class="mggrid">${list.map(c => `<button class="mgc${pins.includes(c.uid) ? ' on' : ''}" data-pin="${esc(c.uid)}" aria-pressed="${pins.includes(c.uid)}">${cardHTML(c, XPC[c.uid])}<i class="mgk">${pins.includes(c.uid) ? pins.indexOf(c.uid) + 1 : '+'}</i></button>`).join('')}</div>
+   <p style="margin-top:14px"><button class="btn" data-close>Done</button></p></div>`;
+  m.hidden = false;
 }
 let DRAFT = null;
 function openEdit() {
@@ -308,12 +325,7 @@ function openEdit() {
   });
 }
 function closeModal() { $('#modal').hidden = true; if (DRAFT) { DRAFT = null; applyAccent(); } }
-async function shareProfile() {
-  const P = prof(); await fillXP(S.cards);
-  const best = [...S.cards].sort((a, b) => XPC[b.uid].xp - XPC[a.uid].xp)[0];
-  const txt = `${P.name || 'My'}${P.name ? '’s' : ''} CLUTCH'R collection: ${S.cards.length} card${S.cards.length === 1 ? '' : 's'}${best ? `, best is ${RAR[best.rar].name} ${best.name} (Lv ${XPC[best.uid].lv})` : ''}.`;
-  try { await navigator.clipboard.writeText(txt); toast('Copied to clipboard'); } catch (e) { toast(txt); }
-}
+async function shareProfile() { return openShare('profile'); }
 
 
 /* ---------- streaks, bonus packs, achievements ---------- */
@@ -433,85 +445,232 @@ function closeSearch() { const sv = $('#sv'); if (sv && !sv.hidden) { sv.hidden 
 /* ---------- share image (1080×1350, whole card in frame) ---------- */
 function loadImg(src) { return new Promise(r => { if (!src) return r(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => r(im); im.onerror = () => r(null); im.src = src.startsWith('data:') ? src : src.replace('w=350&h=254', 'w=700&h=508'); }); }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-async function shareImage(c) {
-  const x = XPC[c.uid] || cardXP(c, await HM.gamelog(c.pid).catch(() => null));
-  try { await Promise.all(['400 200px Graduate', '900 80px "Inter Tight"', '700 40px Inter'].map(f => document.fonts.load(f))); } catch (e) {}
-  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
-  const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#7b61ff';
-  const t = T(c.teamId), c1 = t.color, c2 = ta(c.teamId);
-  // backdrop
-  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-  let gr = g.createRadialGradient(W / 2, 380, 40, W / 2, 380, 760); gr.addColorStop(0, acc + '88'); gr.addColorStop(1, '#00000000'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  g.save(); g.translate(W / 2, 560); g.globalAlpha = .12; g.fillStyle = acc;
-  for (let i = 0; i < 24; i++) { g.rotate(Math.PI / 12); g.beginPath(); g.moveTo(0, 0); g.lineTo(-40, -900); g.lineTo(40, -900); g.closePath(); g.fill(); }
-  g.restore();
-  // card geometry — fully inside frame with margin
-  const cw = 640, ch = 896, cx = (W - cw) / 2, cy = 120;
-  g.save(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 60; g.shadowOffsetY = 30;
-  const frames = { base: ['#f6f4ec', '#cfccbd'], chrome: ['#8c949c', '#f4f6f8', '#9aa3ab', '#ffffff', '#7d858d'], gold: ['#8a5d0c', '#ffe18a', '#c8921f', '#fff6cf', '#7c540b'], ice: ['#7cf6ff', '#b07cff', '#ff7ccf', '#ffe27c', '#7cffb0'] }[c.rar];
-  gr = g.createLinearGradient(cx, cy, cx + cw, cy + ch); frames.forEach((col, i) => gr.addColorStop(i / (frames.length - 1), col));
-  g.fillStyle = gr; rr(g, cx, cy, cw, ch, 44); g.fill(); g.restore();
-  const ix = cx + 20, iy = cy + 20, iw = cw - 40, ih = ch - 40;
-  g.save(); rr(g, ix, iy, iw, ih, 30); g.clip();
-  gr = g.createLinearGradient(ix, iy, ix + iw * .4, iy + ih);
-  if (c.rar === 'ice') { gr.addColorStop(0, '#17171d'); gr.addColorStop(1, '#020203'); } else { gr.addColorStop(0, c1); gr.addColorStop(1, shade(c1, .5)); }
-  g.fillStyle = gr; g.fillRect(ix, iy, iw, ih);
-  g.fillStyle = 'rgba(255,255,255,.07)'; for (let yy = iy; yy < iy + ih; yy += 18) for (let xx = ix; xx < ix + iw; xx += 18) g.fillRect(xx, yy, 3, 3);
-  g.fillStyle = c.rar === 'ice' ? shade(c1, -.3) : c2; g.globalAlpha = .55;
-  for (let k = 0; k < 6; k++) { g.fillRect(ix, iy + ih * .26 + k * 44, 48, 22); g.fillRect(ix + iw - 48, iy + ih * .26 + k * 44, 48, 22); }
-  g.globalAlpha = 1;
-  // numeral
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '400 270px Graduate';
-  g.lineWidth = 16; g.strokeStyle = '#fff'; g.strokeText(c.jersey || '00', ix + iw / 2, iy + ih * .41);
-  g.fillStyle = c.rar === 'ice' ? '#060608' : c2; g.fillText(c.jersey || '00', ix + iw / 2, iy + ih * .41);
-  // photo
-  const ph = await loadImg(HM.IMG.player(c.pid));
-  const lg = await loadImg(HM.IMG.team(t.abbr));
-  if (lg) { g.save(); g.globalAlpha = .1; g.filter = 'grayscale(1) brightness(2)'; const ls = iw * .86; g.drawImage(lg, ix + (iw - ls) / 2, iy + ih * .44 - ls / 2, ls, ls); g.restore(); }
-  gr = g.createRadialGradient(ix + iw / 2, iy + ih * .52, 10, ix + iw / 2, iy + ih * .52, iw * .46); gr.addColorStop(0, shade(c1, -.45) + '99'); gr.addColorStop(1, '#00000000'); g.fillStyle = gr; g.fillRect(ix, iy, iw, ih);
-  if (ph) {
-    const pw = iw, phh = pw * ph.height / ph.width, tmp = document.createElement('canvas'); tmp.width = pw; tmp.height = phh;
-    const tg = tmp.getContext('2d'); if (c.rar === 'ice') tg.filter = 'saturate(.35) contrast(1.15)'; tg.drawImage(ph, 0, 0, pw, phh); tg.filter = 'none';
-    const fade = tg.createLinearGradient(0, 0, 0, phh); fade.addColorStop(0, '#000'); fade.addColorStop(.58, '#000'); fade.addColorStop(.76, 'rgba(0,0,0,.55)'); fade.addColorStop(.94, 'rgba(0,0,0,0)');
-    tg.globalCompositeOperation = 'destination-in'; tg.fillStyle = fade; tg.fillRect(0, 0, pw, phh);
-    g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 40; g.shadowOffsetY = 20; g.drawImage(tmp, ix, iy + ih * .94 - phh); g.restore();
+/* ---------- share: designed images in Story / Post / Square, native share, save, X, copy link ---------- */
+const RCV = {
+  base: { ra: '#d7dce2', ra2: '#ffffff', metal: ['#2f3238', '#c9ced4', '#555960', '#f1f3f5', '#474b52', '#b4b9bf', '#2b2e33'], chrome: ['#ffffff', '#eef0f3', '#9ea4ac', '#f6f7f9', '#c3c8ce'] },
+  chrome: { ra: '#4fe3ff', ra2: '#b9f6ff', metal: ['#03263a', '#7af0ff', '#0b4f72', '#e2fcff', '#0a4566', '#58d6f5', '#031c2b'], chrome: ['#ffffff', '#eef0f3', '#9ea4ac', '#f6f7f9', '#c3c8ce'] },
+  gold: { ra: '#ffc23d', ra2: '#fff0b8', metal: ['#3d2604', '#ffe08a', '#8a5a0c', '#fff5cf', '#7a4f0a', '#f1c255', '#2e1c02'], chrome: ['#fffbe9', '#ffe9a6', '#c8922a', '#fff3c9', '#e0b252'] },
+  ice: { ra: '#a46bff', ra2: '#ff6bd6', metal: ['#0d0619', '#8c5cff', '#23113f', '#e6d6ff', '#1d0d36', '#b07cff', '#08040f'], chrome: ['#ffffff', '#eef0f3', '#9ea4ac', '#f6f7f9', '#c3c8ce'] }
+};
+const SITE = 'https://clutchr.dev-zero.dev';
+const hexA = (hex, a) => { const h = hex.replace('#', ''); return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`; };
+const ls = (g, v) => { try { g.letterSpacing = v; } catch (e) {} };
+function vgrad(g, x, y, h, cols) { const gr = g.createLinearGradient(x, y, x, y + h); cols.forEach((c, i) => gr.addColorStop(i / (cols.length - 1), c)); return gr; }
+function fitFont(g, txt, font, size, maxW) { let s = size; g.font = font.replace('{s}', s); while (g.measureText(txt).width > maxW && s > 10) { s -= 2; g.font = font.replace('{s}', s); } return s; }
+// draws one player card exactly like the on-site design, top-left at (X,Y), width cw
+async function drawCard(g, c, x, X, Y, cw) {
+  const u = cw / 100, H = cw * 1.4, R = RCV[c.rar] || RCV.base, t = T(c.teamId), D = '"Inter Tight", Inter, sans-serif';
+  const [ph, lg] = await Promise.all([loadImg(HM.IMG.player(c.pid)), loadImg(HM.IMG.team(t.abbr))]);
+  g.save(); g.shadowColor = c.rar === 'base' ? 'rgba(0,0,0,.85)' : hexA(R.ra, .75); g.shadowBlur = c.rar === 'base' ? 10 * u : 12 * u; g.shadowOffsetY = c.rar === 'base' ? 4 * u : 0;
+  rr(g, X, Y, cw, H, 6.5 * u); g.fillStyle = '#000'; g.fill(); g.restore();
+  let gr = g.createLinearGradient(X, Y, X + cw, Y + H); R.metal.forEach((col, i, A) => gr.addColorStop(i / (A.length - 1), col));
+  rr(g, X, Y, cw, H, 6.5 * u); g.fillStyle = gr; g.fill();
+  const ix = X + 2.3 * u, iy = Y + 2.3 * u, iw = cw - 4.6 * u, ih = H - 4.6 * u;
+  rr(g, ix, iy, iw, ih, 4.8 * u); g.fillStyle = vgrad(g, ix, iy, ih, [R.ra, shade(R.ra, .7), '#000', '#000', shade(R.ra, .7), R.ra]); g.fill();
+  const bx = ix + .7 * u, by = iy + .7 * u, bw = iw - 1.4 * u, bh = ih - 1.4 * u;
+  g.save(); rr(g, bx, by, bw, bh, 4.2 * u); g.clip();
+  g.fillStyle = vgrad(g, bx, by, bh, c.rar === 'ice' ? ['#0b0716', '#030205', '#030205'] : ['#14141b', '#050507', '#050507']); g.fillRect(bx, by, bw, bh);
+  const glow = (cx, cy, r, col) => { const q = g.createRadialGradient(cx, cy, 0, cx, cy, r); q.addColorStop(0, col); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(bx, by, bw, bh); };
+  if (c.rar === 'ice') { glow(bx + bw * .18, by + bh * .28, bw * .45, 'rgba(255,90,210,.32)'); glow(bx + bw * .86, by + bh * .18, bw * .48, 'rgba(90,220,255,.26)'); glow(bx + bw * .58, by + bh * .52, bw * .6, 'rgba(140,90,255,.34)'); }
+  glow(bx + bw / 2, by + bh * .33, bw * .58, hexA(R.ra, .4));
+  glow(bx + bw / 2, by + bh * 1.04, bw * .85, hexA(t.color || '#333333', .7));
+  // rarity art
+  g.save();
+  if (c.rar === 'base') {
+    g.fillStyle = 'rgba(255,255,255,.14)'; const st = 2.6 * u;
+    for (let yy = by; yy < by + bh * .7; yy += st) for (let xx = bx; xx < bx + bw; xx += st) { const k = 1 - ((xx - bx) / bw * .5 + (yy - by) / bh * 1.1); if (k > 0) { g.globalAlpha = Math.min(1, k); g.beginPath(); g.arc(xx, yy, .32 * u, 0, 7); g.fill(); } }
+    g.globalAlpha = .6; g.translate(bx + bw * .5, by + bh * .5); g.rotate(28 * Math.PI / 180);
+    g.fillStyle = hexA(t.color || '#444444', .75); g.fillRect(bw * .18, -bh, bw * .09, bh * 2); g.fillStyle = hexA(ta(c.teamId), .4); g.fillRect(bw * .3, -bh, bw * .025, bh * 2);
+  } else if (c.rar === 'chrome') {
+    const cx = bx + bw / 2, cy = by + bh * .3; g.globalAlpha = .9;
+    for (let k = 0; k < 72; k++) { const a = k / 72 * Math.PI * 2; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, bw * 1.1, a, a + .035); g.closePath(); const q = g.createRadialGradient(cx, cy, 0, cx, cy, bw * .9); q.addColorStop(0, 'rgba(160,245,255,.22)'); q.addColorStop(1, 'rgba(160,245,255,0)'); g.fillStyle = q; g.fill(); }
+    g.globalAlpha = 1; const pg = g.createLinearGradient(bx, by, bx + bw, by + bh * .6); pg.addColorStop(.26, 'rgba(0,0,0,0)'); pg.addColorStop(.42, 'rgba(255,110,220,.12)'); pg.addColorStop(.52, 'rgba(110,240,255,.14)'); pg.addColorStop(.6, 'rgba(255,240,140,.1)'); pg.addColorStop(.72, 'rgba(0,0,0,0)'); g.fillStyle = pg; g.fillRect(bx, by, bw, bh);
+  } else if (c.rar === 'gold') {
+    g.strokeStyle = 'rgba(255,211,106,.38)'; g.lineWidth = .18 * u; const fw = 12 * u, fh = 6 * u;
+    for (let row = 0, yy = by; yy < by + bh * .7; row++, yy += fh) { g.globalAlpha = Math.max(0, 1 - (yy - by) / (bh * .7)); for (let xx = bx - (row % 2 ? fw / 2 : 0); xx < bx + bw + fw; xx += fw) for (const rr2 of [1, .75, .5, .25]) { g.beginPath(); g.arc(xx + fw / 2, yy + fh, fw / 2 * rr2, Math.PI, 0); g.stroke(); } }
+    g.globalAlpha = 1; g.fillStyle = '#fff3c4'; [[.18, .22], [.78, .14], [.64, .46], [.3, .58]].forEach(([p, q]) => { g.beginPath(); g.arc(bx + bw * p, by + bh * q, .45 * u, 0, 7); g.fill(); });
+  } else {
+    let sd = 7; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
+    for (let k = 0; k < 26; k++) { g.globalAlpha = .4 + rnd() * .6; g.fillStyle = '#fff'; g.beginPath(); g.arc(bx + bw * rnd(), by + bh * .7 * rnd(), (.25 + rnd() * .4) * u, 0, 7); g.fill(); }
+    g.globalAlpha = .28; g.strokeStyle = '#cdb6ff'; g.lineWidth = .12 * u; const hw = 9 * u, hh = hw * 1.71;
+    for (let yy = by; yy < by + bh * .75; yy += hh) for (let xx = bx; xx < bx + bw + hw; xx += hw) { g.beginPath(); [[.5, 0], [1, .167], [1, .5], [.5, .667], [0, .5], [0, .167], [.5, 0]].forEach(([p, q], i) => g[i ? 'lineTo' : 'moveTo'](xx + p * hw, yy + q * hh)); g.moveTo(xx + .5 * hw, yy + .667 * hh); g.lineTo(xx + .5 * hw, yy + hh); g.stroke(); }
   }
-  // header
-  g.font = '700 34px Inter'; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(c.pos, ix + 40, iy + 60); g.textAlign = 'right'; g.fillText(t.abbr || c.team, ix + iw - 40, iy + 60);
-  g.textAlign = 'center'; g.font = '900 70px "Inter Tight"'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 12;
-  g.fillText((c.last || c.name.split(' ').slice(1).join(' ') || c.name).toUpperCase(), ix + iw / 2, iy + 140, iw - 80); g.shadowBlur = 0;
-  // footer
-  gr = g.createLinearGradient(0, iy + ih * .76, 0, iy + ih); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(.3, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,.8)');
-  g.fillStyle = gr; g.fillRect(ix, iy + ih * .76, iw, ih * .24);
-  g.textAlign = 'left'; g.font = '800 46px Inter'; g.fillStyle = '#fff'; g.fillText(c.name, ix + 40, iy + ih - 118, iw - 80);
-  g.font = '600 30px Inter'; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(tierOf(x.lv), ix + 40, iy + ih - 70);
-  g.textAlign = 'right'; g.fillText(x.next ? `${x.xp} / ${x.next} XP` : `${x.xp} XP`, ix + iw - 40, iy + ih - 70);
-  g.fillStyle = 'rgba(255,255,255,.2)'; rr(g, ix + 40, iy + ih - 42, iw - 80, 12, 6); g.fill();
-  g.fillStyle = acc; rr(g, ix + 40, iy + ih - 42, Math.max(12, (iw - 80) * (x.next ? (x.xp - x.prev) / (x.next - x.prev) : 1)), 12, 6); g.fill();
-  // level hex
-  const hx = ix + iw - 90, hy = iy + ih * .66; g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k - Math.PI / 2; g.lineTo(hx + 54 * Math.cos(a), hy + 54 * Math.sin(a)); } g.closePath();
-  g.fillStyle = ['#efece0', '#d9e0e6', '#f1c65a', '#111'][x.lv >= 10 ? 3 : x.lv >= 7 ? 2 : x.lv >= 4 ? 1 : 0]; g.fill();
-  g.fillStyle = x.lv >= 10 ? '#ffd76a' : '#14140f'; g.textAlign = 'center'; g.font = '800 20px Inter'; g.fillText('LV', hx, hy - 20); g.font = '400 46px Graduate'; g.fillText(String(x.lv), hx, hy + 14);
   g.restore();
+  // outlined jersey number
+  if (c.jersey) { g.save(); g.font = `italic 900 ${64 * u}px ${D}`; g.textAlign = 'center'; g.textBaseline = 'top'; ls(g, `${-2.5 * u}px`); g.lineWidth = .5 * u; g.strokeStyle = hexA(R.ra, .5); g.globalAlpha = .8; g.strokeText(c.jersey, bx + bw / 2, by + bh * .02); g.restore(); }
+  if (lg) { g.save(); g.globalAlpha = .13; g.filter = 'grayscale(1) brightness(1.7)'; const lw = bw * .52; g.translate(bx + bw * 1.12 - lw / 2, by + bh * .34 + lw / 2); g.rotate(-6 * Math.PI / 180); g.drawImage(lg, -lw / 2, -lw / 2, lw, lw); g.restore(); }
+  if (ph) {
+    const pw = bw * 1.18, phh = pw * ph.height / ph.width, tmp = document.createElement('canvas'); tmp.width = Math.round(pw); tmp.height = Math.round(phh);
+    const tg = tmp.getContext('2d'); tg.drawImage(ph, 0, 0, pw, phh);
+    const f = tg.createLinearGradient(0, 0, 0, phh); f.addColorStop(0, '#000'); f.addColorStop(.6, '#000'); f.addColorStop(.76, 'rgba(0,0,0,.5)'); f.addColorStop(.9, 'rgba(0,0,0,0)');
+    tg.globalCompositeOperation = 'destination-in'; tg.fillStyle = f; tg.fillRect(0, 0, pw, phh);
+    g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 2.6 * u; g.shadowOffsetY = 2 * u; g.drawImage(tmp, bx + (bw - pw) / 2, by + bh * .07); g.restore();
+  }
+  const sh = g.createLinearGradient(bx, by, bx + bw, by + bh); sh.addColorStop(.38, 'rgba(255,255,255,0)'); sh.addColorStop(.47, 'rgba(255,255,255,.1)'); sh.addColorStop(.5, 'rgba(255,255,255,.18)'); sh.addColorStop(.53, 'rgba(255,255,255,.1)'); sh.addColorStop(.62, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(bx, by, bw, bh);
+  g.restore();
+  // top row: team logo + position, jersey
+  const L = X + cw * .07, Rt = X + cw * .93, topY = Y + H * .085;
+  if (lg) g.drawImage(lg, L, topY - 3.7 * u, 7.4 * u, 7.4 * u);
+  g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `italic 900 ${5.2 * u}px ${D}`; g.fillStyle = R.ra; g.shadowColor = hexA(R.ra, .6); g.shadowBlur = 3 * u; g.fillText(c.pos || '', L + 9 * u, topY); g.shadowBlur = 0;
+  g.textAlign = 'right'; g.font = `italic 900 ${9.4 * u}px ${D}`; g.fillStyle = vgrad(g, 0, topY - 5 * u, 10 * u, R.chrome); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowOffsetY = .5 * u; g.fillText('#' + (c.jersey || '00'), Rt, topY); g.shadowColor = 'transparent'; g.shadowOffsetY = 0;
+  // name
+  const parts = c.name.trim().split(/\s+/), last = (c.last || parts.slice(1).join(' ') || c.name).toUpperCase(), first = last === c.name.toUpperCase() ? '' : parts[0].toUpperCase();
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const mx = X + cw / 2;
+  if (first) { g.font = `italic 900 ${6.2 * u}px ${D}`; g.fillStyle = vgrad(g, 0, Y + H * .59, 6 * u, R.chrome); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowOffsetY = .4 * u; g.fillText(first, mx, Y + H * .632); }
+  const fs = fitFont(g, last, `italic 900 {s}px ${D}`, Math.min(15.5, 120 / Math.max(5, last.length + .5)) * u, cw * .86);
+  g.fillStyle = vgrad(g, 0, Y + H * .655, fs, R.chrome); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowOffsetY = .7 * u; g.shadowBlur = 2 * u; g.fillText(last, mx, Y + H * .655 + fs * .78); g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  g.font = `700 ${3.3 * u}px Inter, sans-serif`; ls(g, `${.8 * u}px`); g.fillStyle = 'rgba(255,255,255,.72)'; const tn = (t.name || c.team || '').toUpperCase(); g.fillText(tn, mx, Y + H * .772); const tw = g.measureText(tn).width; ls(g, '0px');
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(X + cw * .06, Y + H * .766, (cw * .88 - tw) / 2 - 2 * u, .2 * u); g.fillRect(mx + tw / 2 + 2 * u, Y + H * .766, (cw * .88 - tw) / 2 - 2 * u, .2 * u);
+  // stats row
+  const sb = stackBoost(c), mult = HM.r1((RAR[c.rar] || RAR.base).mult * (1 + sb)), cy0 = Y + H * .788, ch0 = H * .085;
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(X + cw * .06, cy0, cw * .88, ch0); g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(X + cw * .06, cy0, cw * .88, .2 * u); g.fillRect(X + cw * .06, cy0 + ch0, cw * .88, .2 * u);
+  [['LEVEL', String(x.lv)], ['BOOST', '×' + mult], ['COINS', fmtC(c.earned || 0)]].forEach(([k, v], i) => {
+    const cx = X + cw * .06 + cw * .88 * (i + .5) / 3; if (i) { g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(X + cw * .06 + cw * .88 * i / 3, cy0 + ch0 * .15, .2 * u, ch0 * .7); }
+    g.font = `italic 900 ${7 * u}px ${D}`; g.fillStyle = i === 0 && x.lv >= 7 ? '#ffd76a' : '#fff'; g.fillText(v, cx, cy0 + ch0 * .55);
+    g.font = `italic 800 ${3.5 * u}px Inter, sans-serif`; ls(g, `${.3 * u}px`); g.fillStyle = R.ra; g.fillText(k, cx, cy0 + ch0 * .9); ls(g, '0px');
+  });
+  // xp bar + text + stack line
+  const pct = x.next ? Math.min(1, (x.xp - x.prev) / (x.next - x.prev)) : 1, byy = Y + H * .905;
+  rr(g, X + cw * .06, byy, cw * .88, 1.3 * u, .65 * u); g.fillStyle = 'rgba(255,255,255,.12)'; g.fill();
+  rr(g, X + cw * .06, byy, Math.max(1.3 * u, cw * .88 * pct), 1.3 * u, .65 * u); const xg = g.createLinearGradient(X, 0, X + cw, 0); xg.addColorStop(0, shade(R.ra, -.4)); xg.addColorStop(1, R.ra); g.fillStyle = xg; g.fill();
+  g.textAlign = 'left'; g.font = `800 ${3.4 * u}px Inter, sans-serif`; g.fillStyle = '#fff'; g.fillText(x.next ? `${x.xp}/${x.next} to Lv ${x.lv + 1}` : `${x.xp} XP · max level`, X + cw * .06, Y + H * .945);
+  const stk = (c.stack || []).map(id => (S.perfs || []).find(z => z.uid === id)).filter(Boolean);
+  let sx = X + cw * .94; g.textAlign = 'right';
+  for (const p of stk.slice().reverse()) { const tg = stackTag(p); g.font = `900 ${3 * u}px Inter, sans-serif`; const w = g.measureText(tg).width + 2.2 * u; rr(g, sx - w, Y + H * .945 - 3.1 * u, w, 4.2 * u, 1 * u); g.fillStyle = hexA(TIER[p.tier].c1, .35); g.fill(); g.fillStyle = '#fff'; g.fillText(tg, sx - 1.1 * u, Y + H * .945); sx -= w + 1 * u; }
+  g.font = `900 ${3.4 * u}px Inter, sans-serif`; g.fillStyle = '#fff'; g.fillText(`×${mult}`, sx, Y + H * .945); const mw = g.measureText(`×${mult}`).width; g.fillStyle = R.ra; g.font = `${3.6 * u}px sans-serif`; g.fillText('🚀', sx - mw - .6 * u, Y + H * .945);
   // rarity tab
-  g.font = '800 30px Inter'; const rn = RAR[c.rar].name, tw = g.measureText(rn).width + 56;
-  g.fillStyle = c.rar === 'ice' ? '#08080b' : (c.rar === 'gold' ? '#f1c65a' : c.rar === 'chrome' ? '#e6ebef' : '#efece0'); rr(g, W / 2 - tw / 2, cy - 4, tw, 56, 16); g.fill();
-  g.fillStyle = c.rar === 'ice' ? '#fff' : '#16150f'; g.textAlign = 'center'; g.fillText(rn, W / 2, cy + 26);
-  // caption
-  const P = prof();
-  g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '900 64px "Inter Tight"'; g.fillText('CLUTCH\u2019R', W / 2, 1128);
-  g.font = '600 32px Inter'; g.fillStyle = 'rgba(255,255,255,.7)';
-  g.fillText(`${RAR[c.rar].name} ${c.name} · Lv ${x.lv} ${tierOf(x.lv)}`, W / 2, 1192, W - 120);
-  if (P.handle) { g.fillStyle = acc; g.font = '700 32px Inter'; g.fillText('@' + P.handle, W / 2, 1246); }
-  let url; try { url = cv.toDataURL('image/png'); } catch (e) { toast('Couldn’t build the image.'); return; }
-  const m = $('#modal');
-  m.innerHTML = `<div class="mbox" style="grid-template-columns:minmax(0,1fr);max-width:520px" role="dialog" aria-modal="true" aria-label="Share image"><button class="x" data-close aria-label="Close">×</button>
-   <h2>Share image</h2><p class="sub">Sized 1080×1350 for X and Instagram, with the whole card inside the frame.</p>
-   <img class="shimg" src="${url}" alt="${esc(c.name)} card image">
-   <p style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 0">${PREVIEW ? '' : `<a class="btn" href="${url}" download="clutchr-${esc(norm(c.name).replace(/ /g, '-'))}.png">Download PNG</a>`}<button class="btn ghost" data-close>Done</button></p>
-   ${PREVIEW ? '<p class="muted" style="font-size:14px">Press and hold (or right-click) the image to save it. The live site adds a Download button.</p>' : ''}</div>`;
-  m.hidden = false;
+  const rn = (RAR[c.rar] || RAR.base).name.toUpperCase(); g.font = `italic 900 ${3.9 * u}px ${D}`; ls(g, `${.2 * u}px`); const rw = g.measureText(rn).width + 13 * u, rh = 6 * u, rx = X + cw / 2 - rw / 2, ry = Y - 2.6 * u;
+  g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 2.4 * u; g.shadowOffsetY = 1 * u; rr(g, rx, ry, rw, rh, 2 * u);
+  if (c.rar === 'ice') { const q = g.createLinearGradient(rx, 0, rx + rw, 0); q.addColorStop(0, '#ff8ad8'); q.addColorStop(.4, '#a46bff'); q.addColorStop(.8, '#6be3ff'); g.fillStyle = q; } else g.fillStyle = vgrad(g, 0, ry, rh, [shade(R.ra, -.45), R.ra, shade(R.ra, .3)]);
+  g.fill(); g.restore(); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#0b0b10'; g.fillText(rn, rx + 2.6 * u, ry + rh / 2); ls(g, '0px');
+  const lvx = rx + rw - 6.4 * u; rr(g, lvx, ry + 1 * u, 4.6 * u, 4 * u, 1.2 * u); g.fillStyle = '#0b0b10'; g.fill(); g.fillStyle = R.ra; g.textAlign = 'center'; g.font = `900 ${3.6 * u}px Inter, sans-serif`; g.fillText(String(x.lv), lvx + 2.3 * u, ry + rh / 2 + .2 * u);
+  g.textBaseline = 'alphabetic';
 }
+function shareBG(g, W, H, col, cy) {
+  g.fillStyle = '#06050a'; g.fillRect(0, 0, W, H);
+  let q = g.createRadialGradient(W / 2, cy, 0, W / 2, cy, W * .95); q.addColorStop(0, hexA(col, .55)); q.addColorStop(.55, hexA(col, .12)); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(W / 2, cy); for (let k = 0; k < 36; k++) { g.rotate(Math.PI * 2 / 36); const r = g.createLinearGradient(0, 0, 0, -H); r.addColorStop(0, hexA(col, .14)); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.beginPath(); g.moveTo(0, 0); g.lineTo(-W * .045, -H); g.lineTo(W * .045, -H); g.closePath(); g.fill(); } g.restore();
+  g.fillStyle = 'rgba(255,255,255,.035)'; for (let y = 0; y < H; y += 6) for (let x = (y / 6) % 2 ? 3 : 0; x < W; x += 6) if ((x * 7 + y * 13) % 11 < 2) g.fillRect(x, y, 2, 2);
+}
+function shareBrand(g, x, y, s, align = 'left') {
+  const D = '"Inter Tight", Inter, sans-serif'; g.save(); g.textBaseline = 'middle';
+  g.font = `italic 900 ${s}px ${D}`; ls(g, `${s * .02}px`); const w = g.measureText('CLUTCH’R').width, hx = align === 'center' ? x - (w + s * 1.25) / 2 : x;
+  g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k - Math.PI / 2; g.lineTo(hx + s * .45 + s * .48 * Math.cos(a), y + s * .48 * Math.sin(a)); } g.closePath(); g.fillStyle = '#fff'; g.fill();
+  g.fillStyle = '#0b0b10'; g.beginPath(); g.moveTo(hx + s * .2, y - s * .16); g.lineTo(hx + s * .45, y); g.lineTo(hx + s * .2, y + s * .16); g.fill(); g.beginPath(); g.moveTo(hx + s * .7, y - s * .16); g.lineTo(hx + s * .45, y); g.lineTo(hx + s * .7, y + s * .16); g.fill();
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText('CLUTCH’R', hx + s * 1.15, y + s * .04); ls(g, '0px'); g.restore();
+}
+async function renderCardShare(c, fmt) {
+  try { await Promise.all(['italic 900 80px "Inter Tight"', '900 80px "Inter Tight"', '800 40px Inter', '700 40px Inter'].map(f => document.fonts.load(f))); } catch (e) {}
+  const x = XPC[c.uid] || cardXP(c, await HM.gamelog(c.pid).catch(() => null));
+  const W = 1080, H = fmt === 'story' ? 1920 : fmt === 'square' ? 1080 : 1350;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const R = RCV[c.rar] || RCV.base, P = prof(), D = '"Inter Tight", Inter, sans-serif', rn = (RAR[c.rar] || RAR.base).name;
+  const by = (cw, cy) => [cw, cy];
+  if (fmt === 'square') {
+    shareBG(g, W, H, R.ra, 520); const [cw, cy] = by(500, 210); await drawCard(g, c, x, 70, cy, cw);
+    const tx = 640; shareBrand(g, tx, 150, 44);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = R.ra; g.font = `italic 900 30px ${D}`; ls(g, '3px'); g.fillText('PULLED A', tx, 330); ls(g, '0px');
+    fitFont(g, rn.toUpperCase(), `italic 900 {s}px ${D}`, 88, 380); g.fillStyle = vgrad(g, 0, 345, 88, R.chrome); g.fillText(rn.toUpperCase(), tx, 420);
+    g.fillStyle = '#fff'; fitFont(g, c.name, `800 {s}px Inter`, 44, 380); g.fillText(c.name, tx, 500);
+    g.font = '600 30px Inter'; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText(`Lv ${x.lv} · ${tierOf(x.lv)}`, tx, 552); g.fillText(`${(T(c.teamId).name || c.team)}`, tx, 596);
+    if (P.handle) { g.fillStyle = R.ra; g.font = '800 32px Inter'; g.fillText('@' + P.handle, tx, 800); }
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.font = '600 24px Inter'; g.fillText('clutchr.dev-zero.dev', tx, 850);
+  } else if (fmt === 'story') {
+    shareBG(g, W, H, R.ra, 1000); shareBrand(g, W / 2, 150, 54, 'center');
+    g.textAlign = 'center'; g.fillStyle = R.ra; g.font = `italic 900 38px ${D}`; ls(g, '6px'); g.fillText('PULLED A', W / 2, 290); ls(g, '0px');
+    fitFont(g, rn.toUpperCase(), `italic 900 {s}px ${D}`, 150, W - 140); g.fillStyle = vgrad(g, 0, 300, 150, R.chrome); g.shadowColor = hexA(R.ra, .6); g.shadowBlur = 30; g.fillText(rn.toUpperCase(), W / 2, 430); g.shadowBlur = 0;
+    await drawCard(g, c, x, (W - 680) / 2, 540, 680);
+    g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `900 56px ${D}`; g.fillText(c.name, W / 2, 1620);
+    g.font = '600 34px Inter'; g.fillStyle = 'rgba(255,255,255,.72)'; g.fillText(`Lv ${x.lv} ${tierOf(x.lv)} · ×${HM.r1((RAR[c.rar] || RAR.base).mult * (1 + stackBoost(c)))} boost · ${fmtC(c.earned || 0)} coins earned`, W / 2, 1680, W - 120);
+    if (P.handle) { g.fillStyle = R.ra; g.font = '800 38px Inter'; g.fillText('@' + P.handle, W / 2, 1770); }
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.font = '600 28px Inter'; g.fillText('clutchr.dev-zero.dev', W / 2, 1840);
+  } else {
+    shareBG(g, W, H, R.ra, 600); shareBrand(g, 70, 84, 40);
+    g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = R.ra; g.font = `italic 900 30px ${D}`; ls(g, '3px'); g.fillText(`${rn.toUpperCase()} PULL`, W - 70, 86); ls(g, '0px'); g.textBaseline = 'alphabetic';
+    await drawCard(g, c, x, (W - 640) / 2, 180, 640);
+    g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `900 46px ${D}`; g.fillText(`${c.name} · Lv ${x.lv} ${tierOf(x.lv)}`, W / 2, 1172, W - 120);
+    g.font = '700 30px Inter'; g.fillStyle = P.handle ? R.ra : 'rgba(255,255,255,.55)'; g.fillText(P.handle ? `@${P.handle} on CLUTCH’R` : 'clutchr.dev-zero.dev', W / 2, 1228);
+    if (P.handle) { g.fillStyle = 'rgba(255,255,255,.45)'; g.font = '600 24px Inter'; g.fillText('clutchr.dev-zero.dev', W / 2, 1280); }
+  }
+  return cv;
+}
+async function renderProfileShare(fmt) {
+  try { await Promise.all(['italic 900 80px "Inter Tight"', '800 40px Inter'].map(f => document.fonts.load(f))); } catch (e) {}
+  await fillXP(S.cards);
+  const P = prof(), acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#7b61ff', D = '"Inter Tight", Inter, sans-serif';
+  const W = 1080, H = fmt === 'story' ? 1920 : fmt === 'square' ? 1080 : 1350;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const pins = (P.pins || []).map(u => S.cards.find(c => c.uid === u)).filter(Boolean);
+  const feat = (pins.length ? pins : [...S.cards].sort((a, b) => RORDER.indexOf(a.rar) - RORDER.indexOf(b.rar) || XPC[b.uid].xp - XPC[a.uid].xp)).slice(0, 3);
+  shareBG(g, W, H, acc, fmt === 'story' ? 1150 : H * .62);
+  const top = fmt === 'story' ? 200 : 110, av = fmt === 'square' ? 120 : 150;
+  shareBrand(g, W / 2, top - (fmt === 'story' ? 40 : 50), 34, 'center');
+  const pf = P.pfp ? await loadImg(P.pfp) : null; const ax = W / 2, ay = top + 40 + av / 2;
+  g.save(); g.beginPath(); g.arc(ax, ay, av / 2 + 6, 0, 7); g.fillStyle = acc; g.fill(); g.beginPath(); g.arc(ax, ay, av / 2, 0, 7); g.clip();
+  if (pf) g.drawImage(pf, ax - av / 2, ay - av / 2, av, av); else { g.fillStyle = '#1b1828'; g.fillRect(ax - av / 2, ay - av / 2, av, av); g.fillStyle = '#fff'; g.font = `900 ${av * .45}px ${D}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(initial(), ax, ay); }
+  g.restore(); g.textBaseline = 'alphabetic'; g.textAlign = 'center';
+  g.fillStyle = '#fff'; g.font = `900 ${fmt === 'square' ? 44 : 54}px ${D}`; g.fillText(P.name || 'My collection', W / 2, ay + av / 2 + 70);
+  if (P.handle) { g.fillStyle = acc; g.font = '800 30px Inter'; g.fillText('@' + P.handle, W / 2, ay + av / 2 + 114); }
+  const total = HM.r1(S.cards.reduce((a, c) => a + XPC[c.uid].xp, 0)), stY = ay + av / 2 + (fmt === 'square' ? 170 : 200);
+  [[S.cards.length, 'CARDS'], [(S.perfs || []).length, 'PERFORMANCES'], [fmtC(total), 'TOTAL XP']].forEach(([v, k], i) => { const cx = W / 2 + (i - 1) * 300; g.fillStyle = '#fff'; g.font = `italic 900 ${fmt === 'square' ? 50 : 60}px ${D}`; g.fillText(String(v), cx, stY); g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '800 22px Inter'; ls(g, '2px'); g.fillText(k, cx, stY + 38); ls(g, '0px'); });
+  const cw = fmt === 'story' ? 330 : fmt === 'square' ? 236 : 310, cy = stY + (fmt === 'square' ? 80 : 130), n = feat.length;
+  const slots = n === 1 ? [[0, 0]] : n === 2 ? [[-.55, -5], [.55, 5]] : [[-1, -8], [0, 0], [1, 8]];
+  const order = n === 3 ? [0, 2, 1] : slots.map((_, i) => i);
+  for (const i of order) { const [dx, rot] = slots[i], c = feat[i]; g.save(); const cx = W / 2 + dx * cw * (n === 3 ? 1.02 : .62), ccy = cy + (i === 1 && n === 3 ? 0 : cw * .08) + cw * .7; g.translate(cx, ccy); g.rotate(rot * Math.PI / 180); await drawCard(g, c, XPC[c.uid], -cw / 2, -cw * .7, cw); g.restore(); }
+  if (!n) { g.fillStyle = 'rgba(255,255,255,.6)'; g.font = '700 34px Inter'; g.fillText('No cards yet', W / 2, cy + 200); }
+  g.fillStyle = 'rgba(255,255,255,.45)'; g.font = '600 26px Inter'; g.fillText('clutchr.dev-zero.dev', W / 2, H - 60);
+  return cv;
+}
+let SHARE = null;
+async function openShare(kind, c) {
+  SHARE = { kind, c, fmt: 'post', cache: {} };
+  const P = prof(), title = kind === 'card' ? `Share ${c.name}` : 'Share your profile';
+  const m = $('#modal');
+  m.innerHTML = `<div class="mbox shsheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><button class="x" data-close aria-label="Close">×</button>
+   <h2>${esc(title)}</h2>
+   <div class="shfmt" role="tablist">${[['story', 'Story', '9:16'], ['post', 'Post', '4:5'], ['square', 'Square', '1:1']].map(([k, l, r]) => `<button role="tab" data-shfmt="${k}" class="${k === 'post' ? 'on' : ''}"><b>${l}</b><small>${r}</small></button>`).join('')}</div>
+   <div class="shprev" id="shprev"><div class="shsk"></div></div>
+   <div class="shacts">
+    <button data-sh="native"><i>${ICO.send}</i><span>Share</span></button>
+    <button data-sh="save"><i><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></i><span>Save image</span></button>
+    <button data-sh="x"><i><svg viewBox="0 0 24 24"><path d="M17.8 3h3.1l-6.8 7.8 8 10.2h-6.3l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.8 3h6.4l4.4 5.9zm-1.1 16.2h1.7L7.4 4.7H5.6z" fill="currentColor"/></svg></i><span>Post on X</span></button>
+    <button data-sh="copy"><i><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linecap="round"/></svg></i><span>Copy link</span></button>
+   </div>${PREVIEW ? '<p class="muted" style="font-size:13px;text-align:center;margin:10px 0 0">In this preview, press and hold the image to save it.</p>' : ''}</div>`;
+  m.hidden = false;
+  await drawShare();
+}
+async function shareCanvas() {
+  const S2 = SHARE; if (!S2) return null;
+  if (!S2.cache[S2.fmt]) S2.cache[S2.fmt] = S2.kind === 'card' ? await renderCardShare(S2.c, S2.fmt) : await renderProfileShare(S2.fmt);
+  return S2.cache[S2.fmt];
+}
+async function drawShare() {
+  const box = $('#shprev'); if (!box) return;
+  box.dataset.fmt = SHARE.fmt; box.innerHTML = '<div class="shsk"></div>';
+  const cv = await shareCanvas(); if (!cv || !$('#shprev')) return;
+  let url; try { url = cv.toDataURL('image/png'); } catch (e) { box.innerHTML = '<p class="muted">Couldn’t build the image here.</p>'; return; }
+  box.innerHTML = `<img src="${url}" alt="Share image preview">`;
+}
+const shareText = () => SHARE.kind === 'card' ? `Pulled a ${RAR[SHARE.c.rar].name} ${SHARE.c.name} on CLUTCH’R 🔥` : `My CLUTCH’R collection: ${S.cards.length} cards and counting.`;
+const shareURL = () => SHARE.kind === 'card' ? `${SITE}/#player-${SHARE.c.pid}` : SITE;
+async function shareAction(k) {
+  if (!SHARE) return;
+  if (k === 'x') { open(`https://x.com/intent/post?text=${encodeURIComponent(shareText())}&url=${encodeURIComponent(shareURL())}`, '_blank', 'noopener'); return; }
+  if (k === 'copy') { try { await navigator.clipboard.writeText(shareURL()); topPill('Link copied'); } catch (e) { toast(shareURL()); } return; }
+  const cv = await shareCanvas(); if (!cv) return;
+  const name = `clutchr-${SHARE.kind === 'card' ? norm(SHARE.c.name).replace(/ /g, '-') : 'profile'}-${SHARE.fmt}.png`;
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png')); if (!blob) { toast('Couldn’t build the image.'); return; }
+  const file = new File([blob], name, { type: 'image/png' });
+  if (k === 'native' && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: `${shareText()} ${shareURL()}` }); } catch (e) { if (e.name !== 'AbortError') toast('Sharing didn’t go through.'); }
+    return;
+  }
+  if (k === 'native' && navigator.share) { try { await navigator.share({ text: shareText(), url: shareURL() }); } catch (e) {} return; }
+  if (PREVIEW) { toast('Press and hold the image to save it.'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  topPill('Image saved');
+}
+async function shareImage(c) { return openShare('card', c); }
 function shade(hex, k) { const h = hex.replace('#', ''); const n = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); const f = v => Math.max(0, Math.min(255, Math.round(k > 0 ? v * (1 - k) : v + (255 - v) * -k))); return '#' + n.map(v => f(v).toString(16).padStart(2, '0')).join(''); }
 
 /* ---------- win probability chart ---------- */
@@ -1459,27 +1618,64 @@ async function collection(sort) {
 }
 
 /* ---------- card detail ---------- */
+// Real-style card sheet: the card, its packs, boosters to stack, and an action list
+const ICO = {
+  star: '<svg viewBox="0 0 24 24"><path d="m12 3 2.6 5.6 6.1.6-4.6 4.1 1.3 6L12 16.4 6.6 19.3l1.3-6L3.3 9.2l6.1-.6z" fill="currentColor"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  stats: '<svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+  coin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/><path d="M12 7v10M9 9.5h4.5a1.8 1.8 0 0 1 0 3.6h-3a1.8 1.8 0 0 0 0 3.6H15" stroke="#000" stroke-width="1.6" fill="none" opacity=".55"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c.8-4.2 4-6.5 8-6.5s7.2 2.3 8 6.5z" fill="currentColor"/></svg>',
+  swap: '<svg viewBox="0 0 24 24"><path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  send: '<svg viewBox="0 0 24 24"><path d="M3 11.5 21 3l-6.5 18-3-7.5z" fill="currentColor"/></svg>',
+  chev: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+const TORD = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+const serialOf = c => { const i = [...S.cards].sort((a, b) => new Date(a.at) - new Date(b.at)).findIndex(x => x.uid === c.uid); return '#' + String(i + 1).padStart(3, '0'); };
 async function showCard(uid) {
   const c = S.cards.find(x => x.uid === uid); if (!c) return;
   const log = await HM.gamelog(c.pid).catch(() => null);
-  const x = cardXP(c, log);
+  const x = cardXP(c, log); XPC[c.uid] = x;
   const egames = log ? log.games.filter(g => g.res && new Date(g.date).getTime() >= new Date(c.at).getTime()).map(g => ({ g, e: cardEarn(c, log, g) })) : [];
-  const boost = stackBoost(c);
+  const boost = stackBoost(c), P = prof(), feat = (P.pins || []).includes(c.uid), tm = T(c.teamId);
+  const pulled = new Date(c.at);
+  const free = (S.perfs || []).filter(p => !stackedOn(p.uid)).sort((a, b) => (b.pid === c.pid) - (a.pid === c.pid) || b.fp - a.fp);
+  const full = (c.stack || []).length >= STACK_MAX;
+  const counts = Object.fromEntries(TIERS.map(t => [t.k, free.filter(p => p.tier === t.k).length]));
+  const TUP = TIERS.slice().sort((a, b) => TORD.indexOf(a.k) - TORD.indexOf(b.k)); // common → legendary, like Real
+  const tabK = TUP.slice().reverse().find(t => counts[t.k])?.k || 'legendary';
+  const bTile = p => {
+    const m = p.pid === c.pid, xp = HM.r1(Math.max(0, p.fp) * STACK[p.tier].xp * (m ? 2 : 1)), bo = Math.round(STACK[p.tier].boost * (m ? 2 : 1) * 100), t = TIER[p.tier];
+    return `<button class="bst2" data-boost="${esc(p.uid)}" data-on="${esc(c.uid)}" data-t="${p.tier}" style="--t1:${t.c1};--t2:${t.c2};--tg:${t.glow}" ${full ? 'disabled' : ''}${p.tier === tabK ? '' : ' hidden'} aria-label="Stack ${esc(t.name)} ${esc(p.name)} week ${esc(p.week)}">${m ? '<i class="x2">×2</i>' : ''}<b>+${bo}%</b><span>+${xp} XP</span><em>${esc(stackTag(p))} · Wk ${esc(p.week)}</em><small>${esc(p.last || p.name.split(' ').slice(-1)[0])}</small></button>`;
+  };
+  const stacked = x.st;
+  const packTile = (kind, own, cost, attr, lbl) => `<button class="cs-pk" ${attr}><span class="pack k-${kind}${own ? '' : ' locked'}">${packArt(kind, kind === 'team' ? c.teamId : c.pid)}${own ? '' : '<span class="lockb"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="5" y="10" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span>'}</span><b>${lbl}</b><small>${coinSVG}${fmtC(cost)}</small></button>`;
+  const ownT = ownsTeam(c.teamId);
   const m = $('#modal');
-  m.innerHTML = `<div class="mbox" role="dialog" aria-modal="true" aria-label="${esc(c.name)} card"><button class="x" data-close aria-label="Close">×</button>
-   <div>${cardHTML(c, x)}</div>
-   <div><h2>${esc(c.name)}</h2><p class="sub">${esc(RAR[c.rar].name)} · ×${x.mult} XP · pulled ${esc(new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }))}</p>
-   <p style="font-size:18px"><b>Lv ${x.lv} · ${tierOf(x.lv)}</b> — ${x.xp} XP${x.next ? `, ${HM.r1(x.next - x.xp)} to Lv ${x.lv + 1}` : ', max level'}</p>
-   <p class="muted" style="font-size:14px;margin:-6px 0 0">Drag or hover the card to tilt it.</p><h3 style="margin-top:18px">XP ledger</h3>
-   ${x.rows.length || x.st.length ? `<table class="ledger"><thead><tr><th class="l">Game</th><th class="l">Type</th><th>PTS</th><th>XP</th></tr></thead><tbody>${x.rows.map(r => `<tr><td class="l">Wk ${esc(r.g.week)} ${r.g.at === '@' ? '@' : 'vs'} ${esc(r.g.opp)} <span class="muted">${esc(r.g.res)} ${esc(r.g.score)}</span></td><td class="l">${r.kind}</td><td>${r.fp}</td><td><b>${HM.r1(r.fp * x.mult)}</b></td></tr>`).join('')}${x.st.map(r => `<tr><td class="l">${esc(r.p.name)} Wk ${esc(r.p.week)} <span class="muted">${esc(TIER[r.p.tier].name)}</span></td><td class="l">Stacked${r.match ? ' ×2' : ''}</td><td>${r.p.fp}</td><td><b>${r.xp}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No finished games yet. XP lands when his next game goes final.</p>'}
-   <h3 style="margin-top:22px">Stacked performances <span class="muted n" style="font-size:16px">${x.st.length}/${STACK_MAX}</span></h3>
-   ${x.st.length ? `<div class="stackrow">${x.st.map(r => `<a class="schip" href="#perf-${esc(r.p.pid)}-${esc(r.p.eid)}" style="--t1:${TIER[r.p.tier].c1};--tg:${TIER[r.p.tier].glow}"><em>${esc(TIER[r.p.tier].name)}${r.match ? ' · ×2' : ''}</em><b>${esc(r.p.last || r.p.name)} Wk ${esc(r.p.week)}</b><span>${r.p.fp} pts</span><small>+${r.xp} XP · +${Math.round(r.boost * 100)}% coins</small></a>`).join('')}</div>` : '<p class="muted">Stack performance cards here for bonus XP and a coin boost on every game this card plays. Same-player performances count double.</p>'}
-   <h3 style="margin-top:18px">Boosters</h3>${boosterTray(c)}
-   <h3 style="margin-top:22px">Coins earned <span class="n" style="font-size:16px;color:#ffc93c">${coinSVG} ${fmtC(c.earned || 0)}</span></h3>
-   <p class="muted" style="margin-top:0">Every game he plays after you pulled him pays out. Current multiplier ×${HM.r1(RAR[c.rar].mult * (1 + boost))} (${esc(RAR[c.rar].name)}${boost ? ` + ${Math.round(boost * 100)}% stack boost` : ''}), applied to games from now on.</p>
-   ${egames.length ? `<table class="ledger"><tbody>${egames.slice().reverse().map(({ g, e }) => { const paid = S.earnPaid && S.earnPaid[c.uid + ':' + g.eid]; const amt = typeof paid === 'number' ? paid : e.total; return `<tr><td class="l">Wk ${esc(g.week)} ${g.at === '@' ? '@' : 'vs'} ${esc(g.opp)}<br><span class="muted">${esc(e.items.map(i => i[0]).join(' · '))}</span></td><td class="n"><b style="color:#ffc93c">+${amt}</b>${paid == null ? '<br><span class="muted" style="font-size:12px">pending</span>' : ''}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">No games since you pulled him yet. Coins land when his next game goes final.</p>'}
-   <p style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-shareimg="${esc(c.uid)}">Share image</button><button class="btn ghost" data-pin="${esc(c.uid)}">${(prof().pins || []).includes(c.uid) ? 'Unpin from profile' : 'Pin to profile'}</button><a class="btn ghost" href="#player-${esc(c.pid)}">Player page</a></p></div></div>`;
+  m.innerHTML = `<div class="mbox csheet" role="dialog" aria-modal="true" aria-label="${esc(c.name)} card"><button class="x" data-close aria-label="Close">×</button>
+   <div class="cs-card">${cardHTML(c, x)}</div>
+   <div class="cs-body">
+    <div class="cs-title"><h2>${esc(c.name)} ${esc(SEASON)}</h2><p>${serialOf(c)} · ${esc(RAR[c.rar].name)} · ${esc(pulled.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }))} at ${esc(pulled.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</p></div>
+    <div class="cs-sec"><div class="cs-packs">${packTile('player', true, PACK.player.cost, `data-ppack="${esc(c.pid)}"`, `${esc(c.last || c.name.split(' ').slice(-1)[0])} pack`)}${packTile('team', ownT, ownT ? PACK.team.cost : TEAM_COST, `data-tpack="${esc(c.teamId)}"`, ownT ? `${esc(tm.nick || tm.abbr)} pack` : `Unlock ${esc(tm.nick || tm.abbr)}`)}</div></div>
+    <div class="cs-sec"><div class="cs-tabs" role="tablist">${TUP.map(t => `<button role="tab" data-ttab="${t.k}" class="${t.k === tabK ? 'on' : ''}" style="--tg:${t.glow}">${esc(t.name)}${counts[t.k] ? `<span>${counts[t.k]}</span>` : ''}</button>`).join('')}</div>
+     ${free.length ? `<div class="cs-bst">${free.map(bTile).join('')}</div>${counts[tabK] ? '' : ''}` : '<div class="cs-empty">No boosters yet. Every pack has a performance card.</div>'}
+     <p class="cs-hint">${full ? `This card is full: ${STACK_MAX} of ${STACK_MAX} stacked.` : `Press a booster to stack it (${(c.stack || []).length}/${STACK_MAX}). Same-player boosters count double. Open packs for more.`}</p>
+     ${stacked.length ? `<div class="cs-stacked">${stacked.map(r => `<a class="cs-st" href="#perf-${esc(r.p.pid)}-${esc(r.p.eid)}" style="--t1:${TIER[r.p.tier].c1};--tg:${TIER[r.p.tier].glow}"><em>${esc(TIER[r.p.tier].name)}${r.match ? ' ×2' : ''}</em><b>${esc(stackTag(r.p))}</b><span>${esc(r.p.last || r.p.name)} · Wk ${esc(r.p.week)}</span><small>+${r.xp} XP · +${Math.round(r.boost * 100)}%</small></a>`).join('')}</div>` : ''}
+    </div>
+    <div class="cs-list">
+     <button class="cs-row${feat ? ' on' : ''}" data-pin="${esc(c.uid)}">${feat ? ICO.x : ICO.star}<span>${feat ? 'Remove featured card' : 'Feature on profile'}</span></button>
+     <details class="cs-row"><summary>${ICO.stats}<span>Card stats</span><em>Lv ${x.lv} · ${HM.r1(x.xp)} XP</em>${ICO.chev}</summary><div class="cs-more">
+      <p><b>${tierOf(x.lv)}</b> · ${x.next ? `${HM.r1(x.next - x.xp)} XP to Lv ${x.lv + 1}` : 'max level'} · ×${x.mult} XP from ${esc(RAR[c.rar].name)}</p>
+      ${x.rows.length || x.st.length ? `<table class="ledger"><tbody>${x.rows.map(r => `<tr><td class="l">Wk ${esc(r.g.week)} ${r.g.at === '@' ? '@' : 'vs'} ${esc(r.g.opp)} <span class="muted">${esc(r.g.res)} ${esc(r.g.score)}</span></td><td>${r.fp} pts</td><td><b>+${HM.r1(r.fp * x.mult)}</b></td></tr>`).join('')}${x.st.map(r => `<tr><td class="l">Stacked ${esc(r.p.name)} Wk ${esc(r.p.week)}${r.match ? ' ×2' : ''}</td><td>${r.p.fp} pts</td><td><b>+${r.xp}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">XP lands when his next game goes final.</p>'}</div></details>
+     <details class="cs-row"><summary>${ICO.coin}<span>Earnings</span><em class="gold">${fmtC(c.earned || 0)}</em>${ICO.chev}</summary><div class="cs-more">
+      <p class="muted">Every game he plays after you pulled him pays out. Multiplier now ×${HM.r1(RAR[c.rar].mult * (1 + boost))} (${esc(RAR[c.rar].name)}${boost ? ` + ${Math.round(boost * 100)}% from stacks` : ''}).</p>
+      ${egames.length ? `<table class="ledger"><tbody>${egames.slice().reverse().map(({ g, e }) => { const paid = S.earnPaid && S.earnPaid[c.uid + ':' + g.eid]; const amt = typeof paid === 'number' ? paid : e.total; return `<tr><td class="l">Wk ${esc(g.week)} ${g.at === '@' ? '@' : 'vs'} ${esc(g.opp)}<br><span class="muted">${esc(e.items.map(i => i[0]).join(' · '))}</span></td><td class="n"><b style="color:#ffc93c">+${amt}</b>${paid == null ? '<br><span class="muted" style="font-size:12px">pending</span>' : ''}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">No games since you pulled him yet.</p>'}</div></details>
+     <a class="cs-row" href="#player-${esc(c.pid)}">${ICO.user}<span>Player page</span>${ICO.chev}</a>
+     <button class="cs-row" data-compare="${esc(c.pid)}">${ICO.swap}<span>Compare</span>${ICO.chev}</button>
+     <button class="cs-row" data-shareimg="${esc(c.uid)}">${ICO.send}<span>Share</span>${ICO.chev}</button>
+    </div>
+   </div></div>`;
   m.hidden = false;
+  requestAnimationFrame(() => $('.cs-tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }));
 }
 
 /* ---------- pack opening ---------- */
@@ -1800,7 +1996,7 @@ async function route(quiet) {
     clearTimeout(skT);
     const y = scrollY;
     const swap = () => { view.innerHTML = html; if (!quiet && fresh) scrollTo(0, 0); prog(0); enhance(quiet); if (quiet) scrollTo(0, y); };
-    if (!quiet && fresh && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) await document.startViewTransition(swap).updateCallbackDone; else swap();
+    if (!quiet && fresh && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const vt = document.startViewTransition(swap); vt.ready.catch(() => {}); vt.finished.catch(() => {}); await vt.updateCallbackDone.catch(() => {}); } else swap();
     document.title = (fn === home ? 'CLUTCH\u2019R — NFL stats & cards' : `${($('h1', view)?.textContent || 'CLUTCH\u2019R').trim()} — CLUTCH\u2019R`);
     if (fn === game) HM.summary(args[0]).then(drawWP).catch(() => {});
     if (fn === compare && args[1]) drawCompare(args[0], args[1]);
@@ -1878,15 +2074,18 @@ document.addEventListener('click', e => {
   if (t.closest('[data-sclose]') || t.id === 'sv') { closeSearch(); return; }
   const stb = t.closest('[data-stack]'); if (stb) { stackPicker(stb.dataset.stack); return; }
   const bst = t.closest('[data-boost]'); if (bst && !bst.disabled) { applyBooster(bst); return; }
-  const tt = t.closest('[data-ttab]'); if (tt) { const k = tt.dataset.ttab; $$('[data-ttab]').forEach(b => b.classList.toggle('on', b === tt)); $$('.bst').forEach(b => { b.hidden = k !== 'all' && b.dataset.t !== k; }); return; }
+  const tt = t.closest('[data-ttab]'); if (tt) { const k = tt.dataset.ttab; $$('[data-ttab]').forEach(b => b.classList.toggle('on', b === tt)); $$('.bst,.bst2').forEach(b => { b.hidden = k !== 'all' && b.dataset.t !== k; }); return; }
   const gp = t.closest('[data-go-p]'); if (gp) { location.hash = 'player-' + gp.dataset.goP; return; }
   const spk = t.closest('[data-stackpick]');
   if (spk) { const c = S.cards.find(x => x.uid === spk.dataset.on), p = (S.perfs || []).find(x => x.uid === spk.dataset.stackpick);
     if (c && p && !stackedOn(p.uid) && (c.stack || []).length < STACK_MAX) { (c.stack ||= []).push(p.uid); save(); toast(`Stacked ${TIER[p.tier].name} ${p.name} Wk ${p.week} on ${c.last || c.name}`); fillXP(S.cards).then(() => checkAch()); showCard(c.uid); route(true); } return; }
-  const si = t.closest('[data-shareimg]'); if (si) { const c = S.cards.find(x => x.uid === si.dataset.shareimg); if (c) { si.disabled = true; si.textContent = 'Building…'; shareImage(c); } return; }
+  const si = t.closest('[data-shareimg]'); if (si) { const c = S.cards.find(x => x.uid === si.dataset.shareimg); if (c) shareImage(c); return; }
   if (t.closest('[data-share]')) { shareProfile(); return; }
+  if (t.closest('[data-manage]')) { manageFeatured(); return; }
+  const shf = t.closest('[data-shfmt]'); if (shf && SHARE) { SHARE.fmt = shf.dataset.shfmt; $$('[data-shfmt]').forEach(b => b.classList.toggle('on', b === shf)); drawShare(); return; }
+  const sha = t.closest('[data-sh]'); if (sha) { shareAction(sha.dataset.sh); return; }
   const pin = t.closest('[data-pin]');
-  if (pin) { const P = prof(); P.pins ||= []; const u = pin.dataset.pin; const i = P.pins.indexOf(u); if (i >= 0) P.pins.splice(i, 1); else { if (P.pins.length >= 5) { toast('You can pin up to 5 cards.'); return; } P.pins.push(u); } save(); pin.textContent = P.pins.includes(u) ? 'Unpin from profile' : 'Pin to profile'; toast(P.pins.includes(u) ? 'Pinned to your profile' : 'Unpinned'); return; }
+  if (pin) { const P = prof(); P.pins ||= []; const u = pin.dataset.pin; const i = P.pins.indexOf(u); if (i >= 0) P.pins.splice(i, 1); else { if (P.pins.length >= 6) { toast('You can feature up to 6 cards. Remove one first.'); return; } P.pins.push(u); } save(); topPill(P.pins.includes(u) ? 'Featured on your profile' : 'Removed from profile'); if ($('.csheet')) showCard(u); if ($('.mgr')) manageFeatured(); if (location.hash === '#profile') route(true); return; }
   const bx = t.closest('[data-box]');
   if (bx) { $$('[data-box]').forEach(b => b.setAttribute('aria-pressed', b === bx)); $$('[data-boxp]').forEach(p => { p.hidden = p.dataset.boxp !== bx.dataset.box; }); return; }
   const pcd = t.closest('.pcard[data-puid]'); if (pcd && pcd.dataset.puid && !t.closest('#ov')) { const p = (S.perfs || []).find(x => x.uid === pcd.dataset.puid); if (p) location.hash = `perf-${p.pid}-${p.eid}`; return; }
