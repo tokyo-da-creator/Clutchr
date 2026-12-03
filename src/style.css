@@ -1115,3 +1115,16 @@ body::before{animation:none}
 .tpk{padding:10px 4px 12px;border-radius:16px}
 .tpk .tpl{width:40px;height:40px}
 .tpk b{font-size:15px}
+/* buying teams/players */
+.buyempty{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px;border-radius:18px;background:#111116;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);margin-bottom:8px}
+.buyempty span{color:#a9a9b3}
+.buyempty .btn{margin-top:6px}
+.tpk.owned{box-shadow:inset 0 0 0 2px var(--acc)}
+.tpk small .coin{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
+.price{flex:none;display:inline-flex;align-items:center;gap:4px;font-style:normal;font-weight:800;font-size:13px;color:#ffc93c;background:rgba(255,201,60,.1);border-radius:99px;padding:4px 9px}
+.price .coin{width:13px;height:13px}
+.pack.locked{position:relative}
+.pack.locked .body{filter:saturate(.55) brightness(.75)}
+.lockb{position:absolute;left:50%;top:50%;translate:-50% -50%;font-size:34px;width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.6);box-shadow:0 0 0 1px rgba(255,255,255,.15);z-index:5}
+#mypacks .sth:first-child{margin-top:4px}
+.lockb{left:auto;top:13%;right:7%;translate:none;width:44px;height:44px;font-size:0;color:#fff;background:rgba(0,0,0,.72);box-shadow:0 0 0 1.5px rgba(255,255,255,.25),0 6px 14px rgba(0,0,0,.5)}

@@ -1011,18 +1011,43 @@ const packArt = (kind = 'std', arg) => {
 };
 const PGROUP = p => p.pos === 'QB' ? 'QB' : ['RB', 'FB'].includes(p.pos) ? 'RB' : ['WR', 'TE'].includes(p.pos) ? 'WR' : 'DEF';
 const oddsTable = P => `<table class="mini odds"><tbody>${RORDER.slice().reverse().map(r => `<tr><td class="l">${RAR[r].name}</td><td>${P.odds[r]}%</td></tr>`).join('')}</tbody></table>`;
+// owning: teams are bought; a player is yours once you hold his card (bought or pulled)
+const TEAM_COST = 1500, PLAYER_COST = p => p && p.star ? 1200 : 600;
+const ownsTeam = id => (S.teams || []).includes(id);
+const ownsPlayer = pid => S.cards.some(c => c.pid === pid);
+const buyBtn = (attr, id, cost, what) => coins() >= cost ? `<button class="btn" ${attr}="${esc(id)}">${coinSVG}${what} · ${fmtC(cost)}</button>` : `<button class="btn" disabled>Need ${fmtC(cost - coins())} more coins</button>`;
+let BUYING = false;
+async function buyTeam(id) {
+  if (BUYING || ownsTeam(id)) return; const tm = T(id);
+  if (!spend(TEAM_COST, `Bought the ${tm.name || tm.abbr}`)) { toast(`You need ${fmtC(TEAM_COST - coins())} more coins.`); return; }
+  (S.teams ||= []).push(id); save(); confetti($('#modal .pack') || $('#pp'), 'gold'); toast(`The ${tm.nick || tm.abbr} are yours. Their Team packs are unlocked.`);
+  await route(true); teamSheet(id);
+}
+async function buyPlayer(pid) {
+  if (BUYING || ownsPlayer(pid)) return; BUYING = true;
+  try {
+    const pool = await getPool(); const p = pool.find(x => x.id === pid); if (!p) return;
+    const a = await HM.athlete(pid).catch(() => null), cost = PLAYER_COST(p);
+    if (!spend(cost, `Signed ${p.name}`)) { toast(`You need ${fmtC(cost - coins())} more coins.`); return; }
+    S.cards.push({ uid: Date.now().toString(36) + 'b' + Math.random().toString(36).slice(2, 6), pid, name: p.name, last: a?.last || '', pos: p.pos, teamId: a?.teamId || p.teamId, team: a?.team || p.team, jersey: a?.jersey || '', rar: 'base', at: new Date().toISOString(), bought: 1 });
+    save(); confetti($('#modal .pack') || $('#pp'), 'gold'); toast(`Signed ${p.name}. His card is in your collection and his Player packs are unlocked.`);
+    await route(true); playerSheet(pid);
+  } finally { BUYING = false; }
+}
 const costBtn = (kind, arg) => { const P = PACK[kind]; return coins() >= P.cost ? `<button class="btn" data-open="${kind}" data-arg="${esc(arg)}">${coinSVG}Open · ${fmtC(P.cost)}</button>` : `<button class="btn" disabled>Need ${fmtC(P.cost - coins())} more coins</button>`; };
 function ownedTag(pid) { const c = S.cards.find(x => x.pid === pid); return c ? `<em class="own r-${c.rar}">${esc(RAR[c.rar].name)}</em>` : ''; }
 async function teamSheet(id) {
-  const pool = await getPool(); const tm = T(id), tp = pool.filter(p => p.teamId === id);
+  const pool = await getPool(); const tm = T(id), tp = pool.filter(p => p.teamId === id), own = ownsTeam(id);
   const nP = Math.min(3, tp.length), nG = PACK.team.cards - nP;
   const m = $('#modal');
-  m.innerHTML = `<div class="mbox psheet" role="dialog" aria-modal="true" aria-label="${esc(tm.name)} pack"><button class="x" data-close aria-label="Close">×</button>
-   <div class="ps-art"><button class="pack k-team" data-open="team" data-arg="${esc(id)}" ${coins() >= PACK.team.cost ? '' : 'disabled'} aria-label="Open ${esc(tm.nick)} pack">${packArt('team', id)}</button></div>
-   <div><h2>${esc(tm.name)} pack</h2><p class="sub">${nP} ${esc(tm.nick)} player card${nP === 1 ? '' : 's'} + ${nG} real ${esc(tm.nick)} game${nG === 1 ? '' : 's'} as performance cards. Games you don't own yet come first.</p>
-   <h3>Players in this pack</h3><div class="psl">${tp.map(p => `<a class="psr" href="#player-${esc(p.id)}">${avatar(p.id, p.teamId)}<span><b>${esc(p.name)}</b><small>${esc(p.pos)}${p.star ? ' · League leader' : ''}</small></span>${ownedTag(p.id)}</a>`).join('')}</div>
-   <h3 style="margin-top:16px">Card odds</h3>${oddsTable(PACK.team)}
-   <p style="margin-top:16px">${costBtn('team', id)}</p></div></div>`;
+  m.innerHTML = `<div class="mbox psheet" role="dialog" aria-modal="true" aria-label="${esc(tm.name)}"><button class="x" data-close aria-label="Close">×</button>
+   <div class="ps-art"><button class="pack k-team${own ? '' : ' locked'}" ${own ? `data-open="team" data-arg="${esc(id)}"` : `data-buyteam="${esc(id)}"`} ${own && coins() < PACK.team.cost ? 'disabled' : ''} aria-label="${own ? 'Open' : 'Buy'} ${esc(tm.nick)}">${packArt('team', id)}${own ? '' : '<span class="lockb"><svg viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="10" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span>'}</button></div>
+   <div>${own
+    ? `<h2>${esc(tm.name)} pack</h2><p class="sub">You own this team. Each pack: ${nP} ${esc(tm.nick)} player card${nP === 1 ? '' : 's'} + ${nG} real ${esc(tm.nick)} game${nG === 1 ? '' : 's'} as performance cards. Games you don't own yet come first.</p>`
+    : `<h2>Buy the ${esc(tm.nick || tm.name)}</h2><p class="sub">Own the ${esc(tm.name)} for good and unlock their Team packs (${fmtC(PACK.team.cost)} coins each): ${nP} ${esc(tm.nick)} player card${nP === 1 ? '' : 's'} + ${nG} real ${esc(tm.nick)} game${nG === 1 ? '' : 's'} per pack.</p>`}
+   <p style="margin-top:12px">${own ? costBtn('team', id) : buyBtn('data-buyteam', id, TEAM_COST, 'Buy team')}</p>
+   <h3>Players in their packs</h3><div class="psl">${tp.map(p => `<a class="psr" href="#player-${esc(p.id)}">${avatar(p.id, p.teamId)}<span><b>${esc(p.name)}</b><small>${esc(p.pos)}${p.star ? ' · League leader' : ''}</small></span>${ownedTag(p.id)}</a>`).join('')}</div>
+   ${own ? `<h3 style="margin-top:16px">Card odds</h3>${oddsTable(PACK.team)}` : ''}</div></div>`;
   m.hidden = false;
 }
 async function playerSheet(pid) {
@@ -1036,14 +1061,17 @@ async function playerSheet(pid) {
   const nG = Math.min(PACK.player.cards - 1, games.length), best = games.reduce((b, g) => !b || g.fp > b.fp ? g : b, null);
   const tiers = TIERS.map(t => [t, games.filter(g => g.tier === t.k).length]).filter(([, n]) => n);
   m.innerHTML = `<div class="mbox psheet" role="dialog" aria-modal="true" aria-label="${esc(pl.name)} pack"><button class="x" data-close aria-label="Close">×</button>
-   <div class="ps-art"><button class="pack k-player" data-open="player" data-arg="${esc(pid)}" ${coins() >= PACK.player.cost ? '' : 'disabled'} aria-label="Open ${esc(pl.name)} pack">${packArt('player', pid)}</button></div>
-   <div><h2>${esc(pl.name)} pack</h2><p class="sub">His player card at better odds + ${nG} of his real games this season as performance cards. Stack them on his card for double XP.</p>
-   <p>${mine ? `You own his <b>${esc(RAR[mine.rar].name)}</b> card. A rarer pull upgrades it and keeps its XP; anything else pays ${coinSVG} duplicate coins.` : "You don't own his card yet."}</p>
+   <div class="ps-art"><button class="pack k-player${mine ? '' : ' locked'}" ${mine ? `data-open="player" data-arg="${esc(pid)}"` : `data-buyplayer="${esc(pid)}"`} ${mine && coins() < PACK.player.cost ? 'disabled' : ''} aria-label="${mine ? 'Open' : 'Sign'} ${esc(pl.name)}">${packArt('player', pid)}${mine ? '' : '<span class="lockb"><svg viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="10" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span>'}</button></div>
+   <div>${mine
+    ? `<h2>${esc(pl.name)} pack</h2><p class="sub">His player card at better odds + ${nG} of his real games this season as performance cards. Stack them on his card for double XP.</p>
+   <p>You own his <b>${esc(RAR[mine.rar].name)}</b> card. A rarer pull upgrades it and keeps its XP; anything else pays ${coinSVG} duplicate coins.</p>`
+    : `<h2>Sign ${esc(pl.name)}</h2><p class="sub">Get his Base card now. It levels up from his real games, and his Player packs unlock: his card at better odds + ${nG} of his real games, ${fmtC(PACK.player.cost)} coins each.</p>
+   <p style="margin-top:12px">${buyBtn('data-buyplayer', pid, PLAYER_COST(pl), 'Sign player')}</p>`}
    <h3>His games</h3><p class="muted" style="margin-top:0">${games.length} completed game${games.length === 1 ? '' : 's'}${games.length ? ` · you own ${ownG}` : ''}${best ? ` · best: ${best.fp} pts, Wk ${esc(best.week)} ${esc(best.ha)} ${esc(best.opp)}` : ''}</p>
    ${tiers.length ? `<div class="tcount">${tiers.map(([t, n]) => `<span style="--t1:${t.c1}"><i></i>${n} ${esc(t.name)}</span>`).join('')}</div>` : ''}
-   <h3 style="margin-top:16px">Card odds</h3>${oddsTable(PACK.player)}
-   <p class="muted" style="font-size:13px">The last game slot uses boosted odds toward his best performances.</p>
-   <p style="margin-top:16px">${costBtn('player', pid)}</p></div></div>`;
+   ${mine ? `<h3 style="margin-top:16px">Card odds</h3>${oddsTable(PACK.player)}` : ''}
+   ${mine ? `<p class="muted" style="font-size:13px">The last game slot uses boosted odds toward his best performances.</p>
+   <p style="margin-top:16px">${costBtn('player', pid)}</p>` : ''}</div></div>`;
 }
 function packBtn(left, kind = 'daily') {
   return `<button class="pack k-${kind}" ${left ? `data-open="${kind}"` : 'disabled'} aria-label="Open ${PACK[kind].name}">${packArt(kind)}</button>`;
@@ -1371,15 +1399,27 @@ async function perfCollection() {
 async function packs() {
   const pool = await getPool();
   const by = {}; pool.forEach(p => { const k = ['QB', 'RB', 'WR', 'TE'].includes(p.pos) ? p.pos : 'Defense'; (by[k] ||= []).push(p); });
+  const allT = Object.values(TEAMS).filter(t => t.id && pool.some(p => p.teamId === t.id)).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const myT = allT.filter(t => ownsTeam(t.id));
+  const myP = pool.filter(p => ownsPlayer(p.id)).sort((a, b) => RORDER.indexOf(S.cards.find(c => c.pid === a.id).rar) - RORDER.indexOf(S.cards.find(c => c.pid === b.id).rar) || a.name.localeCompare(b.name));
+  const tTile = (t, mine) => { const tp = pool.filter(p => p.teamId === t.id), own = tp.filter(p => ownsPlayer(p.id)).length, has = ownsTeam(t.id);
+    return `<button class="tpk${has ? ' owned' : ''}" data-tpack="${esc(t.id)}" style="--tc:${esc(tc(t.id))}" aria-label="${esc(t.name)}${has ? ', owned' : ''}">${logo(t.id, 'tpl')}<b>${esc(t.abbr)}</b><small>${mine ? `${own}/${tp.length} cards` : has ? '✓ Owned' : `${coinSVG}${fmtC(TEAM_COST)}`}</small>${mine ? `<i style="width:${(own / tp.length * 100).toFixed(0)}%"></i>` : ''}</button>`; };
+  const pTile = (p, mine) => `<button class="ppk" data-ppack="${esc(p.id)}"${mine ? '' : ` data-g="${PGROUP(p)}" data-s="${p.star ? 1 : 0}" data-o="${ownsPlayer(p.id) ? 1 : 0}" data-n="${esc((p.name + ' ' + p.team + ' ' + (T(p.teamId).nick || '')).toLowerCase())}"${p.star ? '' : ' hidden'}`}>${avatar(p.id, p.teamId)}<span><b>${esc(p.name)}</b><small>${esc(p.pos)} · ${esc(T(p.teamId).abbr || p.team)}</small></span>${ownsPlayer(p.id) ? ownedTag(p.id) : `<em class="price">${coinSVG}${fmtC(PLAYER_COST(p))}</em>`}</button>`;
   return `<section class="turf band"><div class="wrap"><div class="weekhead"><div><h1>Store</h1><p class="sub">Packs cost coins, and coins come from playing. You can own each player once: a better finish upgrades your card, anything else turns into coins.</p></div>
    <div class="wallet"><span>${coinSVG}<b class="n" data-count>${fmtC(coins())}</b></span><small>coins${S.bonus ? ` · ${S.bonus} pack ticket${S.bonus > 1 ? 's' : ''}` : ''}</small></div></div>
    <h2 class="sth">Random packs</h2><p class="sub sts">Any player in the set, from every team.</p>
    <div class="store">${['daily', 'std', 'perf', 'elite'].map(packTile).join('')}</div></div></section>
-  <section class="band" id="teampacks"><div class="wrap"><h2 class="sth">Team packs <span class="cost">${coinSVG}${fmtC(PACK.team.cost)}</span></h2><p class="sub sts">Pick your team: up to 3 of its players plus its own real games as performance cards.</p>
-   <div class="tgrid">${Object.values(TEAMS).filter(t => t.id && pool.some(p => p.teamId === t.id)).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(t => { const tp = pool.filter(p => p.teamId === t.id), own = tp.filter(p => S.cards.some(c => c.pid === p.id)).length; return `<button class="tpk${own === tp.length ? ' done' : ''}" data-tpack="${esc(t.id)}" style="--tc:${esc(tc(t.id))}" aria-label="${esc(t.name)} pack">${logo(t.id, 'tpl')}<b>${esc(t.abbr)}</b><small>${own}/${tp.length}</small><i style="width:${(own / tp.length * 100).toFixed(0)}%"></i></button>`; }).join('')}</div></div></section>
-  <section class="band" id="playerpacks"><div class="wrap"><h2 class="sth">Player packs <span class="cost">${coinSVG}${fmtC(PACK.player.cost)}</span></h2><p class="sub sts">Pick any player in the set: his card at better odds plus 3 of his real games.</p>
+  <section class="band" id="mypacks"><div class="wrap">
+   <h2 class="sth">Your team packs <span class="cost">${coinSVG}${fmtC(PACK.team.cost)}</span></h2><p class="sub sts">3 of the team's players + its own real games. Only teams you own.</p>
+   ${myT.length ? `<div class="tgrid">${myT.map(t => tTile(t, true)).join('')}</div>` : `<div class="buyempty"><b>No teams yet.</b><span>Buy a team below to unlock its packs.</span><a class="btn ghost" href="#buyteams" data-jump="buyteams">Buy a team</a></div>`}
+   <h2 class="sth">Your player packs <span class="cost">${coinSVG}${fmtC(PACK.player.cost)}</span></h2><p class="sub sts">His card at better odds + 3 of his real games. Only players you own.</p>
+   ${myP.length ? `<div class="pgrid">${myP.map(p => pTile(p, true)).join('')}</div>` : `<div class="buyempty"><b>No players yet.</b><span>Sign a player below, or pull one from a random pack.</span><a class="btn ghost" href="#playerpacks" data-jump="playerpacks">Sign a player</a></div>`}
+  </div></section>
+  <section class="band" id="buyteams"><div class="wrap"><h2 class="sth">Buy a team <span class="cost">${coinSVG}${fmtC(TEAM_COST)}</span></h2><p class="sub sts">Yours for good. Unlocks that team's packs.</p>
+   <div class="tgrid">${allT.map(t => tTile(t, false)).join('')}</div></div></section>
+  <section class="band" id="playerpacks"><div class="wrap"><h2 class="sth">Sign a player</h2><p class="sub sts">Get his Base card and unlock his packs. League leaders ${fmtC(PLAYER_COST({ star: 1 }))} coins, everyone else ${fmtC(PLAYER_COST({}))}.</p>
    <div class="pfbar"><input id="psrch" type="search" placeholder="Search ${pool.length} players" autocomplete="off" aria-label="Search players in the set"><div class="chips" id="pfc">${[['star', 'Stars'], ['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR/TE'], ['DEF', 'Defense'], ['mine', 'Owned'], ['all', 'All']].map(([k, l], i) => `<button class="chip" data-pf="${k}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
-   <div class="pgrid" id="pgrid">${pool.slice().sort((a, b) => (b.star - a.star) || a.name.localeCompare(b.name)).map(p => `<button class="ppk" data-ppack="${esc(p.id)}" data-g="${PGROUP(p)}" data-s="${p.star ? 1 : 0}" data-o="${S.cards.some(c => c.pid === p.id) ? 1 : 0}" data-n="${esc((p.name + ' ' + p.team + ' ' + (T(p.teamId).nick || '')).toLowerCase())}"${p.star ? '' : ' hidden'}>${avatar(p.id, p.teamId)}<span><b>${esc(p.name)}</b><small>${esc(p.pos)} · ${esc(T(p.teamId).abbr || p.team)}</small></span>${ownedTag(p.id)}</button>`).join('')}</div>
+   <div class="pgrid" id="pgrid">${pool.slice().sort((a, b) => (b.star - a.star) || a.name.localeCompare(b.name)).map(p => pTile(p, false)).join('')}</div>
    <p class="muted" id="pnone" hidden>No players match.</p></div></section>
   <section class="band"><div class="wrap grid3">
    <div class="panel"><h3>Earn coins</h3><table class="mini"><tbody>
@@ -1450,6 +1490,8 @@ async function openPack(kind, arg) {
   kind = PACK[kind] ? kind : 'std'; const PK = PACK[kind];
   if (OPENING) return;
   if ((kind === 'team' || kind === 'player') && !arg) return;
+  if (kind === 'team' && !ownsTeam(arg)) { teamSheet(arg); return; }
+  if (kind === 'player' && !ownsPlayer(arg)) { playerSheet(arg); return; }
   if (kind === 'daily' && !dailyFree()) { toast(`Today's free pack is opened. Next one in ${untilMidnight()}.`); return; }
   if (kind !== 'daily' && !(kind === 'std' && S.bonus) && coins() < PK.cost) { toast(`You need ${fmtC(PK.cost - coins())} more coins. Earn them in Play.`); return; }
   OPENING = true; closeModal();
@@ -1701,6 +1743,9 @@ addEventListener('scroll', () => {
 }, { passive: true });
 document.addEventListener('click', e => {
   const t = e.target;
+  const bt = t.closest('[data-buyteam]'); if (bt && !bt.disabled) { buyTeam(bt.dataset.buyteam); return; }
+  const bp = t.closest('[data-buyplayer]'); if (bp && !bp.disabled) { buyPlayer(bp.dataset.buyplayer); return; }
+  const jp = t.closest('[data-jump]'); if (jp) { e.preventDefault(); document.getElementById(jp.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const tpk = t.closest('[data-tpack]'); if (tpk) { teamSheet(tpk.dataset.tpack); return; }
   const ppk = t.closest('[data-ppack]'); if (ppk) { playerSheet(ppk.dataset.ppack); return; }
   const pf = t.closest('[data-pf]'); if (pf) { $$('#pfc .chip').forEach(c => c.setAttribute('aria-pressed', c === pf)); filterPlayers(); return; }
