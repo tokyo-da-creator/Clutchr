@@ -352,8 +352,17 @@
     POOL_TAKE: { passing: 12, rushing: 12, receiving: 18, sacks: 10, ints: 5, tackles: 3 },
     // per team: QB1, top rusher, top two pass catchers, top pass rusher, top tackler (by this season's totals)
     TEAM_TAKE: [['passing', 1, 64, ['QB']], ['rushing', 1, 160, ['RB', 'FB']], ['receiving', 2, 220, ['WR', 'TE']], ['sacks', 1, 160, null], ['tackles', 1, 160, null]],
+    // phones get the finished set from /api/pool (small, edge-cached); building it needs ~12 MB of leader lists
     async pool() {
       return load('pool:v2', TTL.long, async () => {
+        if (G.location && /^https?:$/.test(G.location.protocol)) {
+          try { const r = await fetch('/api/pool'); if (r.ok) { const j = await r.json(); if (Array.isArray(j) && j.length > 60) return j; } } catch (e) {}
+        }
+        return API.buildPool();
+      });
+    },
+    async buildPool() {
+      {
         const out = new Map();
         for (const [cat, n] of Object.entries(API.POOL_TAKE)) {
           const L = await API.leaders(cat);
@@ -376,7 +385,7 @@
           });
         });
         return [...out.values()];
-      });
+      }
     }
   };
   G.HM = API;
